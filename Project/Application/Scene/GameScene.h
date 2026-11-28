@@ -12,8 +12,7 @@
 #include "Application/Game/Field/FieldScenery.h"
 #include "Application/Game/Enemy/EnemyManager.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
-#include "Application/Game/Effect/IceMistEffect.h"
-#include "Application/Game/IceShard/IceShardManager.h"
+#include "Application/Game/Player/PlayerShotManager.h"
 #include "Application/Game/Player/PadVibration.h"
 #include "Application/Game/Phase/PhaseDirector.h"
 #include "Application/Game/UI/GameHud.h"
@@ -68,8 +67,8 @@ private: // アセット
 	// 管理クラスが所有するモデルへの非所有ポインタ。LoadAssetsで取得する
 	GameEngine::Model* fieldDiscModel_ = nullptr; // フィールドの床（円盤）
 	std::array<GameEngine::Model*, Field::kRockKinds> rockModels_ = {}; // 境目の氷の塊（iceRockA〜C）
-	GameEngine::Model* sphereModel_ = nullptr;   // 氷塊の仮の見た目
-	GameEngine::Model* planeModel_ = nullptr;    // 氷霧のパーティクルの板
+	GameEngine::Model* sphereModel_ = nullptr;   // 自機の弾の仮の見た目
+	GameEngine::Model* planeXZModel_ = nullptr;  // フィールドの外の見た目に使うXZ平面の板
 	GameEngine::Model* shellShardModel_ = nullptr;  // 氷の殻の破片（球の殻を12個に割ったモデル）
 	std::array<GameEngine::Model*, FieldScenery::kCrystalKinds> crystalModels_ = {}; // 氷の結晶（iceCrystalA〜D）
 
@@ -84,7 +83,7 @@ private: // アセット
 	// 背景のテクスチャハンドル
 	uint32_t skyboxTextureHandle_ = 0;
 
-	// 氷ゲージの矩形に使う白いテクスチャのハンドル
+	// UIの矩形と自機の弾に使う白いテクスチャのハンドル
 	uint32_t whiteTextureHandle_ = 0;
 	uint32_t comboBurstTextureHandle_ = 0; // HIT表示の氷の破裂の画像
 	uint32_t enemyBulletTextureHandle_ = 0; // 敵の弾の丸い絵
@@ -92,7 +91,6 @@ private: // アセット
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
 	PlayerViewAssets playerViewAssets_; // 自機の核と枠のモデル（hpCore.gltf、hpFrame.gltf）
-	IceAreaAssets iceAreaAssets_;   // 氷エリアの描画に使うモデルとテクスチャ
 
 private: // ゲームの状態
 
@@ -103,7 +101,7 @@ private: // ゲームの状態
 	Player* player_ = nullptr;
 	Field* field_ = nullptr;
 	EnemyManager* enemyManager_ = nullptr;
-	IceShardManager* iceShardManager_ = nullptr;
+	PlayerShotManager* playerShotManager_ = nullptr;
 	PhaseDirector* phaseDirector_ = nullptr;
 	GameHud* gameHud_ = nullptr;
 	ComboPopupView* comboPopupView_ = nullptr;
@@ -118,7 +116,6 @@ private: // ゲームの状態
 	// コントローラーの振動。シーンが所有し、Initializeのたびに作り直す（破棄時に振動を止める）
 	std::unique_ptr<PadVibration> padVibration_;
 	ShatterEffectManager* shatterEffect_ = nullptr;
-	IceMistEffect* iceMistEffect_ = nullptr;
 
 private: // 定数
 
@@ -174,7 +171,7 @@ private:
 	/// <summary>
 	/// ゲームオブジェクトを生成する。更新・描画・削除はGameObjectManagerへ任せる。
 	/// </summary>
-	/// <param name="sphereModel">氷塊に使うモデル</param>
+	/// <param name="sphereModel">自機の弾に使うモデル</param>
 	void CreateGameObjects(GameEngine::Model* sphereModel);
 
 	/// <summary>
@@ -184,21 +181,9 @@ private:
 	void StepEnemies();
 
 	/// <summary>
-	/// プレイヤーの情報を氷塊へ渡して更新する。敵の更新後に呼ぶ。
+	/// 自機の弾を進めて敵へ当てる。敵の更新後に呼ぶ。
 	/// </summary>
-	void StepIceShards();
-
-	/// <summary>
-	/// 氷霧が発生したときの処理順を決める。敵へ当て、氷塊へ通知し、見た目を出す。
-	/// </summary>
-	/// <param name="info">氷霧の情報</param>
-	void OnIceMist(const IceMistInfo& info);
-
-	/// <summary>
-	/// 氷塊の管理へ氷霧を通知する呼び出し口。持っている氷塊を連鎖させて発射する。
-	/// </summary>
-	/// <param name="info">氷霧の情報</param>
-	void NotifyIceShards(const IceMistInfo& info);
+	void StepPlayerShots();
 
 	/// <summary>
 	/// 現在のフェーズの出現ルールをEnemyManagerへ渡す。

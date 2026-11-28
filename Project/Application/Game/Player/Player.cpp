@@ -1,14 +1,20 @@
 #include "pch.h"
 #include "Player.h"
 #include "FPSCounter.h"
+#include "Matrix4x4.h"
+#include "Application/Game/Player/PlayerShotManager.h"
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 using namespace GameEngine;
 
-Player::Player(const PlayerViewAssets& viewAssets, const IceAreaAssets& iceAreaAssets, InputCommand* inputCommand, const Field* field, const PlayerStats* stats)
-    : inputCommand_(inputCommand), field_(field), stats_(stats), playerView_(viewAssets), iceAreaView_(iceAreaAssets) {
+Player::Player(const PlayerViewAssets& viewAssets, InputCommand* inputCommand, const Field* field, const PlayerStats* stats, const Camera* camera)
+    : inputCommand_(inputCommand), field_(field), stats_(stats), camera_(camera), playerView_(viewAssets) {
 
     RegisterDebugParameters();
+
+    // 開始した時点のマウスの位置は「動いた」とみなさない
+    previousMousePosition_ = inputCommand_->GetMousePosition();
 }
 
 void Player::RegisterDebugParameters() {
@@ -18,20 +24,15 @@ void Player::RegisterDebugParameters() {
     debugParam_->Register("invincibleTime", invincibleTime_);
     debugParam_->Register("blinkInterval", blinkInterval_);
 
-    // 氷霧とチャージ。サブグループ名はここで管理する
-    const std::string kMistGroup = "IceMist";
-    debugParam_->Register("baseIceAreaRadius", baseIceAreaRadius_, 0, kMistGroup);
-    debugParam_->Register("maxIceAreaRadius", maxIceAreaRadius_, 1, kMistGroup);
-    debugParam_->Register("tapThreshold", tapThreshold_, 2, kMistGroup);
-    debugParam_->Register("maxChargeTime", maxChargeTime_, 3, kMistGroup);
-    debugParam_->Register("mistCooldownTime", mistCooldownTime_, 4, kMistGroup);
-    debugParam_->Register("tapPower", tapPower_, 5, kMistGroup);
-    debugParam_->Register("maxChargePower", maxChargePower_, 6, kMistGroup);
+    // 撃ち方。サブグループ名はここで管理する
+    const std::string kShotGroup = "Shot";
+    debugParam_->Register("cooldownTime", shotCooldownTime_, 0, kShotGroup);
+    debugParam_->Register("shotCount", shotCount_, 1, kShotGroup);
+    debugParam_->Register("spreadAngleDeg", shotSpreadAngleDeg_, 2, kShotGroup);
     debugParam_->Apply();
 
-    // 保存済みの初期HPと氷エリアの元の半径を反映してから開始する
+    // 保存済みの初期HPを反映してから開始する
     hp_ = initialHp_;
-    currentIceAreaRadius_ = baseIceAreaRadius_;
 }
 
 void Player::SetInputEnabled(bool isEnabled) {
@@ -40,16 +41,10 @@ void Player::SetInputEnabled(bool isEnabled) {
     }
     isInputEnabled_ = isEnabled;
 
-    // 無効にするときはチャージを取り消す。氷霧は出さず、氷エリアも元の大きさへ戻す
-    if (!isEnabled) {
-        isCharging_ = false;
-        chargeTimer_ = 0.0f;
-        UpdateIceAreaRadius();
-        return;
+    // 戻すときは、撃つ入力を一度離すまで撃ち始めない（押したままで撃ち始めないようにする）
+    if (isEnabled) {
+        waitReleaseBeforeShot_ = true;
     }
-
-    // 戻すときは、決定に使ったAを一度離すまでチャージを始めない（押したままの離しで氷霧が出るのを防ぐ）
-    waitReleaseBeforeCharge_ = true;
 }
 
 void Player::Initialize() {
@@ -84,15 +79,11 @@ Vector3 Player::GetMoveDirection() const {
 void Player::Update() {
     debugParam_->ApplyIfDirty();
 
-    // 氷エリアの結晶の回転と、発動時の光の時間を進める
-    iceAreaView_.Update(FpsCounter::GetGameDeltaTime());
-
     // 無敵時間を進める
     invincibleTimer_ = (std::max)(invincibleTimer_ - FpsCounter::GetGameDeltaTime(), 0.0f);
 
-    // 加減速なしで、入力方向へ即座に移動する。氷霧のクールタイム中も移動は止めない
+    // 加減速なしで、入力方向へ即座に移動する。撃っている間も移動は止めない
     Vector3 direction = GetMoveDirection();
-    moveDirection_ = direction;
     position_ +=direction * (stats_->moveSpeed * FpsCounter::GetGameDeltaTime());
 
     // フィールドの外へ出ないよう押し戻す
@@ -101,98 +92,104 @@ void Player::Update() {
     // 球が地面に接するよう、半径に合わせて高さを決める
     position_.y = radius_;
 
-    // 移動後の位置を中心に、チャージと氷霧を扱う
-    UpdateIceMist(FpsCounter::GetGameDeltaTime());
+    // 移動後の位置から、狙いの向きを決めて撃つ
+    UpdateAim();
+    UpdateShooting(FpsCounter::GetGameDeltaTime());
 
-    // 氷霧の瞬間（上のUpdateIceMistで始まる）を含め、見た目の状態を進める
     UpdatePlayerView(FpsCounter::GetGameDeltaTime());
 }
 
 void Player::UpdatePlayerView(float deltaTime) {
-    // チャージの進み具合（0〜1）と、連鎖中か（氷塊が1つでも飛んでいるか）を見た目へ渡す
-    float chargeRatio = isCharging_ ? (std::min)(chargeTimer_ / (std::max)(maxChargeTime_, 0.01f), 1.0f) : 0.0f;
-    playerView_.Update(deltaTime, chargeRatio, flyingShardCount_ > 0);
+    // 見た目のチャージと連鎖の入力は、氷霧と氷塊をなくしたため使わない（0とfalseを渡す）
+    playerView_.Update(deltaTime, 0.0f, false);
 }
 
-void Player::UpdateIceMist(float deltaTime) {
-    // 入力が無効の間は、チャージも氷霧も受け付けない
-    if (!isInputEnabled_) {
-        UpdateIceAreaRadius();
+void Player::UpdateAim() {
+    Vector2 mouse = inputCommand_->GetMousePosition();
+    bool isMouseMoved = mouse.x != previousMousePosition_.x || mouse.y != previousMousePosition_.y;
+    previousMousePosition_ = mouse;
+
+    // 右スティックを倒している間は、スティックの向き。スティックの上は画面の上（+Z）
+    Vector2 stick = inputCommand_->GetRightStick();
+    float stickLength = stick.Length();
+    if (stickLength > kStickThreshold) {
+        aimDirection_ = { stick.x / stickLength, stick.y / stickLength };
         return;
     }
 
-    // 入力を戻した直後は、Aを一度離すまで受け付けない
-    if (waitReleaseBeforeCharge_) {
-        if (inputCommand_->IsCommandActive("IceMistCharge")) {
-            UpdateIceAreaRadius();
-            return;
-        }
-        waitReleaseBeforeCharge_ = false;
+    // マウスは動いたときだけ向きを変える
+    if (isMouseMoved) {
+        AimAtScreenPosition(mouse);
     }
+}
 
-    // クールタイム中は氷霧の入力（チャージ）を受け付けない
-    if (cooldownTimer_ > 0.0f) {
-        cooldownTimer_ = (std::max)(cooldownTimer_ - deltaTime, 0.0f);
-        UpdateIceAreaRadius();
+void Player::AimAtScreenPosition(const Vector2& mousePosition) {
+    // マウスの位置（左上が原点、下が+）を、画面の中央が原点で-1〜1の座標（上が+）へ直す
+    float x = mousePosition.x / kScreenWidth * 2.0f - 1.0f;
+    float y = 1.0f - mousePosition.y / kScreenHeight * 2.0f;
+
+    // カメラの変換（ワールド→画面）を逆にたどり、画面のその点の、手前（z=0）と奥（z=1）のワールド座標を求める。
+    // この2点を結ぶ線が、マウスが指している光線になる
+    Matrix4x4 inverse = Matrix4x4::Inverse(camera_->GetVPMatrix());
+    Vector3 nearPoint = Matrix4x4::Transform({ x, y, 0.0f }, inverse);
+    Vector3 farPoint = Matrix4x4::Transform({ x, y, 1.0f }, inverse);
+
+    // 光線を「手前の点 + (奥 - 手前) × t」と表し、高さが弾の高さになるtを求める
+    float heightDifference = farPoint.y - nearPoint.y;
+    if (std::abs(heightDifference) < 0.0001f) {
+        return;
+    }
+    float t = (PlayerShotManager::kShotHeight - nearPoint.y) / heightDifference;
+    if (t < 0.0f) {
         return;
     }
 
-    // 押している間はチャージする。上限に達したらその状態を保つ
-    if (inputCommand_->IsCommandActive("IceMistCharge")) {
-        isCharging_ = true;
-        chargeTimer_ = (std::min)(chargeTimer_ + deltaTime, maxChargeTime_);
-    }
-
-    // 離した瞬間に氷霧を出す。チャージ中でなければ（クールタイム中に押した等）何もしない
-    if (isCharging_ && inputCommand_->IsCommandActive("IceMistRelease")) {
-        FireIceMist();
-    }
-
-    UpdateIceAreaRadius();
-}
-
-void Player::UpdateIceAreaRadius() {
-    // チャージ中は経過時間に応じて元の半径からフルチャージの半径へ広がる。離したら元に戻る
-    float baseRadius = baseIceAreaRadius_;
-    float maxRadius = maxIceAreaRadius_;
-    if (!isCharging_) {
-        currentIceAreaRadius_ = baseRadius;
+    // 自機からその交点への向きを、XZ平面の長さ1の向きにする。自機の真上を指しているときは変えない
+    float dx = nearPoint.x + (farPoint.x - nearPoint.x) * t - position_.x;
+    float dz = nearPoint.z + (farPoint.z - nearPoint.z) * t - position_.z;
+    float length = std::sqrt(dx * dx + dz * dz);
+    if (length < 0.0001f) {
         return;
     }
-    float ratio = (std::min)(chargeTimer_ / (std::max)(maxChargeTime_, 0.01f), 1.0f);
-    currentIceAreaRadius_ = baseRadius + (maxRadius - baseRadius) * ratio;
+    aimDirection_ = { dx / length, dz / length };
 }
 
-void Player::FireIceMist() {
-    IceMistInfo info;
-    info.id = ++mistCounter_;
-    info.center = position_;
-    info.moveDirection = moveDirection_;
+void Player::UpdateShooting(float deltaTime) {
+    cooldownTimer_ = (std::max)(cooldownTimer_ - deltaTime, 0.0f);
 
-    if (chargeTimer_ < tapThreshold_) {
-        // 単押し。チャージした範囲にはならず、威力は弱い
-        info.radius = baseIceAreaRadius_;
-        info.power = tapPower_;
-    } else {
-        // 長押し。チャージ中の氷エリアの半径がそのまま氷霧の範囲になり、威力は割合で上がる
-        float ratio = (std::min)(chargeTimer_ / (std::max)(maxChargeTime_, 0.01f), 1.0f);
-        info.radius = currentIceAreaRadius_;
-        info.power = tapPower_ + (maxChargePower_ - tapPower_) * ratio;
+    // ゲームが止まっている間（経過時間0）と、入力が無効の間は撃たない
+    if (!isInputEnabled_ || deltaTime <= 0.0f) {
+        return;
     }
 
-    // チャージの状態を戻し、共通のクールタイムを始めてから通知する
-    isCharging_ = false;
-    chargeTimer_ = 0.0f;
-    cooldownTimer_ = mistCooldownTime_;
+    bool isPushing = inputCommand_->IsCommandActive(kShootCommand);
 
-    // 氷霧の範囲の縁から光の輪を広げる
-    iceAreaView_.PlayBurst(position_, info.radius);
+    // 入力を戻した直後は、一度離すまで受け付けない
+    if (waitReleaseBeforeShot_) {
+        waitReleaseBeforeShot_ = isPushing;
+        return;
+    }
 
-    // 自機の核と枠を一瞬大きくする
-    playerView_.PlayPulse();
+    // 押した瞬間に1発目。押し続ける間はクールタイムごと。連打してもクールタイムより速くは撃てない
+    if (!isPushing || cooldownTimer_ > 0.0f) {
+        return;
+    }
+    FireShots();
+    cooldownTimer_ = shotCooldownTime_;
+}
 
-    if (iceMistCallback_) {
-        iceMistCallback_(info);
+void Player::FireShots() {
+    if (!shotCallback_) {
+        return;
+    }
+
+    int32_t count = std::clamp(shotCount_, 1, kMaxShotCount);
+    float spread = shotSpreadAngleDeg_ * std::numbers::pi_v<float> / 180.0f;
+    float centerAngle = std::atan2(aimDirection_.y, aimDirection_.x);
+    for (int32_t i = 0; i < count; ++i) {
+        // 狙いの向きが扇形の中心になるよう、真ん中からの番号の差だけ角度をずらす
+        float angle = centerAngle + (static_cast<float>(i) - static_cast<float>(count - 1) * 0.5f) * spread;
+        shotCallback_(position_, { std::cos(angle), std::sin(angle) });
     }
 }
 
@@ -216,9 +213,6 @@ void Player::ApplyPushback(const Vector3& offset) {
 }
 
 void Player::Draw() {
-    // 氷エリアはプレイヤーを中心に常に描く
-    iceAreaView_.Draw(renderQueue_, position_, currentIceAreaRadius_);
-
     // 無敵時間中は、点滅の間隔ごとに自機の描画を飛ばす（経過時間の奇数番目の間隔だけ描かない）
     if (IsInvincible()) {
         float elapsed = invincibleTime_ - invincibleTimer_;

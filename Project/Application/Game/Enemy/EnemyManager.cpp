@@ -27,7 +27,7 @@ namespace {
     }
 }
 
-EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, const Camera* camera, uint32_t whiteTextureHandle, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect)
+EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect)
     : shatterEffect_(shatterEffect) {
     // 敵一覧を読み込む（不正なら例外）
     definitions_ = EnemyDefinitionIO::Load(EnemyDefinitionIO::kEnemyListPath);
@@ -45,17 +45,6 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, const 
     // 重みは全種類0から始める。SetSpawnRuleでルールが渡されるまで出現しない
     spawnWeights_.assign(pools_.size(), 0.0f);
     spawnCandidates_.reserve(pools_.size());
-
-    // 氷ゲージは、敵の最大数までのバーを描けるようにする。平面モデルが見つからなければ例外にする
-    Model* planeModel = modelManager->GetNameByModel(kGaugeModelName);
-    if (planeModel == nullptr) {
-        throw std::runtime_error(std::string("gauge model not found: ") + kGaugeModelName);
-    }
-    size_t totalEnemies = 0;
-    for (const EnemyPool& pool : pools_) {
-        totalEnemies += pool.enemies.size();
-    }
-    gaugeView_ = std::make_unique<EnemyGaugeView>(camera, planeModel, whiteTextureHandle, static_cast<uint32_t>(totalEnemies));
 
     // 敵の弾。XZ平面の板が見つからなければ例外にする
     Model* bulletPlateModel = modelManager->GetNameByModel(kBulletModelName);
@@ -77,7 +66,6 @@ void EnemyManager::RegisterDebugParameters() {
     const std::string kSpawnGroup = "Spawn";
     const std::string kIceGroup = "Ice";
     const std::string kWallGroup = "Wall";
-    const std::string kGaugeGroup = "Gauge";
 
     debugParam_ = std::make_unique<DebugParameter>("Enemy");
 
@@ -86,8 +74,6 @@ void EnemyManager::RegisterDebugParameters() {
     debugParam_->Register("spawnDistance", spawnDistance_, 2, kSpawnGroup);
 
     // 氷
-    debugParam_->Register("freezeRate", freezeRate_, 0, kIceGroup);
-    debugParam_->Register("decayRate", decayRate_, 1, kIceGroup);
     debugParam_->Register("frozenDuration", frozenDuration_, 2, kIceGroup);
     debugParam_->Register("shellScale", shellScale_, 3, kIceGroup);
     debugParam_->Register("shellColor", shellColor_, 4, kIceGroup);
@@ -97,16 +83,6 @@ void EnemyManager::RegisterDebugParameters() {
     debugParam_->Register("enableEnemyWall", enableEnemyWall_, 0, kWallGroup);
     debugParam_->Register("enableWallPushPlayer", enableWallPushPlayer_, 1, kWallGroup);
     debugParam_->Register("slideStrength", slideStrength_, 2, kWallGroup);
-
-    // 氷ゲージの表示
-    debugParam_->Register("gaugeVisible", gaugeSettings_.isVisible, 0, kGaugeGroup);
-    debugParam_->Register("gaugeMaxCount", gaugeSettings_.maxCount, 1, kGaugeGroup);
-    debugParam_->Register("gaugeWidth", gaugeSettings_.width, 2, kGaugeGroup);
-    debugParam_->Register("gaugeHeight", gaugeSettings_.height, 3, kGaugeGroup);
-    debugParam_->Register("gaugeBorder", gaugeSettings_.border, 4, kGaugeGroup);
-    debugParam_->Register("gaugeHeadOffset", gaugeSettings_.headOffset, 5, kGaugeGroup);
-    debugParam_->Register("gaugeBackColor", gaugeSettings_.backColor, 6, kGaugeGroup);
-    debugParam_->Register("gaugeFillColor", gaugeSettings_.fillColor, 7, kGaugeGroup);
 
     debugParam_->Apply();
 }
@@ -204,7 +180,6 @@ Enemy* EnemyManager::AcquireEnemy(EnemyPool& pool) {
 
 EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     float deltaTime = FpsCounter::GetGameDeltaTime();
-    lastPlayerPosition_ = input.playerPosition;
 
     // 出現させてから使用中の個体を集め、その位置でグリッドを作る
     SpawnEnemies(input, deltaTime);
@@ -212,7 +187,6 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     grid_.Rebuild(active_);
 
     UpdateEnemyBehaviors(input, deltaTime);
-    EmitReleaseShatters();
 
     if (enableEnemyWall_) {
         ResolveWalls(input, deltaTime);
@@ -344,10 +318,6 @@ void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime
     EnemyContext context;
     context.deltaTime = deltaTime;
     context.playerPosition = input.playerPosition;
-    context.iceAreaRadius = input.iceAreaRadius;
-    context.freezeRate = freezeRate_;
-    context.decayRate = decayRate_;
-    context.frozenDuration = frozenDuration_;
     context.bulletPool = bulletPool_.get();
 
     for (Enemy* enemy : active_) {
@@ -355,70 +325,20 @@ void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime
     }
 }
 
-void EnemyManager::EmitReleaseShatters() {
-    for (Enemy* enemy : active_) {
-        if (!enemy->ConsumeReleasedEvent()) {
-            continue;
-        }
-
-        // 解放では氷の殻だけが砕ける
-        float scale = enemy->GetVisualScale();
-        shatterEffect_->Spawn(enemy->GetPosition(), scale * shellScale_);
-    }
-}
-
-void EnemyManager::ApplyIceMist(const IceMistInfo& info) {
-    // グリッドは直前のUpdateEnemiesで作ったもの。まだ一度も作っていなければ敵はいない
-    if (active_.empty()) {
-        return;
-    }
-
-    // グリッドは候補を絞るためだけに使い、範囲との重なりは現在の位置で判定する
-    grid_.Query(info.center, info.radius + maxEnemyRadius_ + kGridLag, neighbors_);
-    for (Enemy* enemy : neighbors_) {
-        if (!enemy->IsActive()) {
-            continue;
-        }
-
-        float dx = enemy->GetPosition().x - info.center.x;
-        float dz = enemy->GetPosition().z - info.center.z;
-        float reach = info.radius + enemy->GetRadius();
-        if (dx * dx + dz * dz > reach * reach) {
-            continue;
-        }
-
-        // 凍っていない敵は凍結を進める。凍った敵は、別の氷霧で凍っていたときだけ砕く
-        if (!enemy->IsFrozen()) {
-            enemy->ApplyIceDamage(info.power, info.id, frozenDuration_);
-            continue;
-        }
-        if (!enemy->CanShatter(info.id)) {
-            continue;
-        }
-
-        ShatterEnemy(enemy, 0); // 氷霧で倒した撃破は連鎖数に数えない
-    }
-}
-
 void EnemyManager::ShatterEnemy(Enemy* enemy, uint32_t chainId) {
-    // 撃破でも氷の殻の破片だけを飛ばす。解放（砕く回数が足りない）は、次のEmitReleaseShattersが殻だけを飛ばす
+    // 氷の殻の破片を飛ばす
     float scale = enemy->GetVisualScale();
     Vector3 position = enemy->GetPosition();
-    int32_t iceShardCount = enemy->GetDefinition()->iceShardCount;
     int32_t exp = enemy->GetDefinition()->exp;
-    if (!enemy->Shatter()) {
-        return;
-    }
-
+    enemy->Shatter();
     shatterEffect_->Spawn(position, scale * shellScale_);
 
-    // 撃破を通知する。氷塊の落下などに使われる
+    // 撃破を通知する。経験値と連鎖数に使われる
     if (!defeatCallback_) {
         return;
     }
     EnemyDefeatInfo defeat;
     defeat.position = position;
-    defeat.iceShardCount = iceShardCount;
     defeat.exp = exp;
     defeat.chainId = chainId;
     defeatCallback_(defeat);
@@ -455,18 +375,18 @@ bool EnemyManager::GetTargetPosition(const EnemyTarget& target, Vector3& positio
     return true;
 }
 
-void EnemyManager::ApplyShardHit(const EnemyTarget& target, float icePower, uint32_t chainId) {
-    Vector3 position;
+ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t chainId, Vector3& position) {
     if (!GetTargetPosition(target, position)) {
-        return;
+        return ShotHitResult::kNone;
     }
 
-    // 凍っていない敵は凍結を進め、凍っている敵は砕く。氷霧のIDは使わず、同じ連鎖でも凍結から破壊まで進める
+    // 凍っていない敵は1発で凍り、凍っている敵は1発で割れる
     if (!target.enemy->IsFrozen()) {
-        target.enemy->ApplyIceDamage(icePower, 0, frozenDuration_);
-        return;
+        target.enemy->Freeze(frozenDuration_);
+        return ShotHitResult::kFrozen;
     }
     ShatterEnemy(target.enemy, chainId);
+    return ShotHitResult::kShattered;
 }
 
 void EnemyManager::ResolveWalls(const EnemyInput& input, float deltaTime) {
@@ -623,9 +543,6 @@ void EnemyManager::Draw() {
             }
         }
     }
-
-    // 凍りかけの敵の頭に氷ゲージを出す
-    gaugeView_->Draw(renderQueue_, gaugeSettings_, active_, lastPlayerPosition_);
 
     // 敵の弾
     bulletPool_->Draw(renderQueue_);

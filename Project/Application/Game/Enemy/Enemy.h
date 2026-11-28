@@ -1,5 +1,4 @@
 #pragma once
-#include <algorithm>
 #include "Vector3.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
 #include "Application/Game/Enemy/EnemyBulletPool.h"
@@ -18,10 +17,6 @@ enum class EnemyState {
 struct EnemyContext {
     float deltaTime = 0.0f;                          // 経過時間（秒）
     Vector3 playerPosition = { 0.0f, 0.0f, 0.0f };   // プレイヤーの位置
-    float iceAreaRadius = 0.0f;                      // 氷エリアの半径
-    float freezeRate = 1.0f;                         // 氷エリア内で氷ゲージが進む速さ（ゲージ/秒）
-    float decayRate = 0.5f;                          // 氷エリア外で氷ゲージが減る速さ（ゲージ/秒）
-    float frozenDuration = 10.0f;                    // 凍ってから解放までの時間（秒）
     EnemyBulletPool* bulletPool = nullptr;           // 弾を撃つ先（EnemyManagerが所有する）
 };
 
@@ -42,7 +37,7 @@ public:
     void Spawn(const EnemyDefinition* definition, const Vector3& position, uint32_t serial);
 
     /// <summary>
-    /// 1フレーム分更新する。凍っていれば解放までの時間だけ進め、凍っていなければ氷ゲージと行動を更新する。
+    /// 1フレーム分更新する。凍っていれば解放までの時間だけ進め、凍っていなければ行動を更新する。
     /// </summary>
     /// <param name="context">フレームごとの値</param>
     void Update(const EnemyContext& context);
@@ -64,41 +59,20 @@ public:
     }
 
     /// <summary>
-    /// 氷霧による氷ダメージを与える。凍っていれば何もしない。
-    /// 閾値に達して凍ったときは、その氷霧のIDを覚える（同じ氷霧では砕かないための判定に使う）。
+    /// 凍らせる。弾が当たったときにEnemyManagerが呼ぶ（凍っていない敵に使う）。
     /// </summary>
-    /// <param name="amount">氷ゲージへ足す量</param>
-    /// <param name="mistId">氷霧のID</param>
     /// <param name="frozenDuration">凍ってから解放までの時間（秒）</param>
-    void ApplyIceDamage(float amount, uint32_t mistId, float frozenDuration);
+    void Freeze(float frozenDuration);
 
     /// <summary>
-    /// 氷霧で砕けるかを返す。凍っていて、最後に凍った氷霧と別の氷霧のときだけtrue。
+    /// 氷を砕いて撃破し、個体を使い終える。凍った敵に弾が当たったときにEnemyManagerが呼ぶ。
     /// </summary>
-    /// <param name="mistId">当たった氷霧のID</param>
-    bool CanShatter(uint32_t mistId) const { return state_ == EnemyState::kFrozen && lastMistId_ != mistId; }
-
-    /// <summary>
-    /// 氷を砕く。砕かれた回数が必要数に達したら撃破として使用を終え、未満なら氷だけ砕いて解放する。
-    /// 解放した場合は解放のイベントが残り、EnemyManagerが氷の破片を飛ばす。
-    /// </summary>
-    /// <returns>撃破したらtrue</returns>
-    bool Shatter();
+    void Shatter() { isActive_ = false; }
 
     /// <summary>
     /// 凍結の残り時間を取得する（秒。凍っていなければ0）。解放前の溶ける表現に使う。
     /// </summary>
     float GetFrozenTimeRemaining() const { return state_ == EnemyState::kFrozen ? frozenTimer_ : 0.0f; }
-
-    /// <summary>
-    /// 氷霧に砕かれて解放されたイベントを取り出す。取り出すと消える。自然解放では立たない。
-    /// </summary>
-    /// <returns>前回の取り出し以降に解放されていたらtrue</returns>
-    bool ConsumeReleasedEvent() {
-        bool released = justReleased_;
-        justReleased_ = false;
-        return released;
-    }
 
     const Vector3& GetPosition() const { return position_; }
     float GetRadius() const { return definition_->radius; }
@@ -107,16 +81,6 @@ public:
     bool IsActive() const { return isActive_; }
     bool IsFrozen() const { return state_ == EnemyState::kFrozen; }
     uint32_t GetSerial() const { return serial_; }
-
-    /// <summary>
-    /// 氷ゲージの割合（0から1。閾値が0以下の種類は1）。表示に使う。
-    /// </summary>
-    float GetIceRatio() const {
-        if (definition_->iceThreshold <= 0.0f) {
-            return 1.0f;
-        }
-        return (std::min)(iceGauge_ / definition_->iceThreshold, 1.0f);
-    }
 
     /// <summary>
     /// 直近の移動の向き（長さ1のXZ方向。動いていなければ0）。壁を避ける動きに使う。
@@ -152,7 +116,7 @@ protected:
     virtual void OnFrozen() {}
 
     /// <summary>
-    /// 氷が砕けて解放された瞬間の処理。
+    /// 凍結の残り時間が尽きて解放された瞬間の処理。
     /// </summary>
     virtual void OnReleased() {}
 
@@ -168,23 +132,12 @@ protected:
 
 private:
     /// <summary>
-    /// 氷エリア内なら氷ゲージを進め、外なら減らす。閾値に達したら凍らせる。
-    /// </summary>
-    void UpdateIceGauge(const EnemyContext& context);
-
-    /// <summary>
     /// 動いているときだけ、移動の向きから見た目の向きを求め直す。止まっていれば直前の向きを保つ。
     /// </summary>
     void UpdateFacing();
 
     /// <summary>
-    /// 氷ゲージの閾値に達して凍る。
-    /// </summary>
-    /// <param name="frozenDuration">凍ってから解放までの時間（秒）</param>
-    void Freeze(float frozenDuration);
-
-    /// <summary>
-    /// 凍結の残り時間が尽きて解放される。氷ゲージは0に戻す。
+    /// 凍結の残り時間が尽きて解放される。
     /// </summary>
     void Release();
 
@@ -201,12 +154,8 @@ private:
     bool isActive_ = false;                // プールから取り出されているか
     uint32_t serial_ = 0;                  // 出現ごとの連番（0は未使用）
     EnemyState state_ = EnemyState::kNormal;
-    float iceGauge_ = 0.0f;                // 氷ゲージ（0から閾値まで）
     float frozenTimer_ = 0.0f;             // 凍結の残り時間（秒）
     float facingYaw_ = 0.0f;               // 見た目の向き（Y軸まわり。ラジアン）
     bool isFacingSet_ = false;             // このフレームの向きを派生クラスが指定したか
     int32_t wallSense_ = 0;                // 壁を回り込む向き
-    uint32_t lastMistId_ = 0;              // 最後に凍った氷霧のID（0は氷霧以外で凍った、または凍っていない）
-    int32_t brokenCount_ = 0;              // 砕かれた回数
-    bool justReleased_ = false;            // 解放されたイベントが未処理か
 };

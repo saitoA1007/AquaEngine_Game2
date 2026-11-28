@@ -35,7 +35,7 @@
         },
         "SceneName": "Game",
         "Spawn": {
-            "spawnDistance": 40.0,
+            "spawnDistance": 20.0,
             "spawnInterval": 1.0,
             "spawnPerInterval": 3
         },

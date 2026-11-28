@@ -14,7 +14,7 @@
 
 /// <summary>
 /// 敵が砕けたときの破片を飛ばして描画する。FractureInstanceを起動時に事前確保して使い回す。
-/// 撃破でも解放でも、氷の殻の破片だけを飛ばす。
+/// 撃破で、氷の殻の破片だけを飛ばす。
 /// </summary>
 class ShatterEffectManager : public GameEngine::IGameObject {
 public:

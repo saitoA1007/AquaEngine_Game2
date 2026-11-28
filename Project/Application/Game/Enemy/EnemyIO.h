@@ -9,7 +9,6 @@
 struct EnemyInput {
     Vector3 playerPosition = { 0.0f, 0.0f, 0.0f }; // プレイヤーのワールド位置
     float playerRadius = 0.5f;                     // プレイヤーの半径
-    float iceAreaRadius = 0.0f;                    // 氷エリアの半径（プレイヤー中心）
     float fieldRadius = 0.0f;                      // フィールドの半径（中心は原点）
 };
 
@@ -31,11 +30,19 @@ struct EnemyTarget {
 };
 
 /// <summary>
+/// 自機の弾を敵へ当てた結果。
+/// </summary>
+enum class ShotHitResult {
+    kNone,      // 標的がもういない
+    kFrozen,    // 凍らせた
+    kShattered, // 凍った敵を割って撃破した
+};
+
+/// <summary>
 /// 敵を撃破したときの通知内容。EnemyManagerが作り、コールバックで渡す。
 /// </summary>
 struct EnemyDefeatInfo {
     Vector3 position = { 0.0f, 0.0f, 0.0f }; // 撃破した位置（XZを使う）
-    int32_t iceShardCount = 0;               // 落とす氷塊の数
     int32_t exp = 0;                         // 与える経験値（敵一覧のexp）
-    uint32_t chainId = 0;                    // 連鎖数の数え上げに使うID（氷塊で倒したときは発射元の氷霧のID。氷霧で倒したときは0で、数えない）
+    uint32_t chainId = 0;                    // 連鎖数の数え上げに使うID（発射元の自機の弾のID。分裂弾は受け継ぐ）
 };

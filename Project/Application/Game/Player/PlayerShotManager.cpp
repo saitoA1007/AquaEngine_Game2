@@ -1,0 +1,221 @@
+#include "pch.h"
+#include "PlayerShotManager.h"
+#include "FPSCounter.h"
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+using namespace GameEngine;
+
+PlayerShotManager::PlayerShotManager(Model* sphereModel, uint32_t whiteTextureHandle, EnemyManager* enemyManager)
+    : model_(sphereModel), enemyManager_(enemyManager) {
+    if (model_ == nullptr || enemyManager_ == nullptr) {
+        throw std::runtime_error("PlayerShotManager: model or enemy manager is null");
+    }
+
+    // 弾は上限まで事前に確保し、撃つたびに確保しない
+    shots_.resize(kMaxShots);
+    splits_.reserve(kMaxShots);
+
+    // 光を使わない白い材質。テクスチャは全て同じなので、ここで1度だけ入れておく
+    material_.Initialize({ 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f }, 1.0f, false);
+    Transform identity = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
+    transforms_.Initialize(kMaxShots, identity);
+    for (WorldTransforms::TransformData& data : transforms_.transformDatas_) {
+        data.textureHandle = whiteTextureHandle;
+    }
+
+    RegisterDebugParameters();
+}
+
+void PlayerShotManager::RegisterDebugParameters() {
+    // サブグループ名。ここを書き換えれば登録の全てに反映される
+    const std::string kFlightGroup = "Flight";
+    const std::string kHitGroup = "Hit";
+    const std::string kViewGroup = "View";
+
+    debugParam_ = std::make_unique<DebugParameter>(kDebugName);
+
+    // 飛び方と分裂
+    debugParam_->Register("shotSpeed", shotSpeed_, 0, kFlightGroup);
+    debugParam_->Register("shotRange", shotRange_, 1, kFlightGroup);
+    debugParam_->Register("splitSpeed", splitSpeed_, 2, kFlightGroup);
+    debugParam_->Register("splitRange", splitRange_, 3, kFlightGroup);
+    debugParam_->Register("splitAngleDeg", splitAngleDeg_, 4, kFlightGroup);
+
+    // 当たり
+    debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
+
+    // 見た目
+    debugParam_->Register("size", size_, 0, kViewGroup);
+    debugParam_->Register("color", color_, 1, kViewGroup);
+
+    debugParam_->Apply();
+}
+
+void PlayerShotManager::Update() {
+    debugParam_->ApplyIfDirty();
+}
+
+PlayerShotManager::Shot* PlayerShotManager::AcquireShot() {
+    size_t count = shots_.size();
+    for (size_t i = 0; i < count; ++i) {
+        size_t index = (searchStart_ + i) % count;
+        if (!shots_[index].isActive) {
+            searchStart_ = index + 1;
+            return &shots_[index];
+        }
+    }
+    return nullptr;
+}
+
+void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId) {
+    // 満杯なら出さない
+    Shot* shot = AcquireShot();
+    if (shot == nullptr) {
+        return;
+    }
+
+    shot->position = { position.x, 0.0f, position.z };
+    shot->direction = direction;
+    shot->speed = speed;
+    shot->remainingRange = range;
+    shot->chainId = chainId;
+    shot->isActive = true;
+}
+
+void PlayerShotManager::Fire(const Vector3& position, const Vector2& direction) {
+    // 向きが決まらない弾は撃たない（0除算を避ける）
+    float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
+    if (length < 0.0001f) {
+        return;
+    }
+
+    // 自機の弾1発ごとに、新しい連鎖のIDを使う（0は「数えない」なので1から）
+    Launch(position, { direction.x / length, direction.y / length }, shotSpeed_, shotRange_, ++shotCounter_);
+}
+
+void PlayerShotManager::UpdateShots(float fieldRadius) {
+    float deltaTime = FpsCounter::GetGameDeltaTime();
+    splits_.clear();
+
+    for (Shot& shot : shots_) {
+        if (!shot.isActive) {
+            continue;
+        }
+
+        MoveShot(shot, deltaTime, fieldRadius);
+        if (shot.isActive) {
+            HitEnemy(shot);
+        }
+    }
+
+    // 分裂弾は全部の弾を進めた後に出す（出したフレームに進む弾と進まない弾が混ざらないようにする）
+    SpawnSplits();
+}
+
+void PlayerShotManager::MoveShot(Shot& shot, float deltaTime, float fieldRadius) const {
+    float step = shot.speed * deltaTime;
+    shot.position.x += shot.direction.x * step;
+    shot.position.z += shot.direction.y * step;
+
+    // 射程を使い切ったら消える
+    shot.remainingRange -= step;
+    if (shot.remainingRange <= 0.0f) {
+        shot.isActive = false;
+        return;
+    }
+
+    // フィールドの外へ出たら消える
+    float x = shot.position.x;
+    float z = shot.position.z;
+    if (x * x + z * z > fieldRadius * fieldRadius) {
+        shot.isActive = false;
+    }
+}
+
+void PlayerShotManager::HitEnemy(Shot& shot) {
+    // XZ平面の円どうしで、弾と重なる敵を集める
+    enemyManager_->CollectTargets(shot.position, hitRadius_, targets_);
+
+    // 1発が当たるのは1体だけ。重なった中で、いちばん近い敵を選ぶ
+    const EnemyTarget* nearest = nullptr;
+    float nearestDistance = (std::numeric_limits<float>::max)();
+    for (const EnemyTarget& target : targets_) {
+        Vector3 position;
+        if (!enemyManager_->GetTargetPosition(target, position)) {
+            continue;
+        }
+
+        float dx = position.x - shot.position.x;
+        float dz = position.z - shot.position.z;
+        float distance = dx * dx + dz * dz;
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearest = &target;
+        }
+    }
+    if (nearest == nullptr) {
+        return;
+    }
+
+    Vector3 enemyPosition;
+    ShotHitResult result = enemyManager_->ApplyShotHit(*nearest, shot.chainId, enemyPosition);
+    if (result == ShotHitResult::kNone) {
+        return;
+    }
+
+    // 当たった弾は消える
+    shot.isActive = false;
+    if (result == ShotHitResult::kShattered) {
+        splits_.push_back({ enemyPosition, shot.direction, shot.chainId });
+    }
+
+    if (hitCallback_) {
+        hitCallback_();
+    }
+}
+
+Vector2 PlayerShotManager::Rotate(const Vector2& direction, float angle) {
+    float cosine = std::cos(angle);
+    float sine = std::sin(angle);
+    return { direction.x * cosine - direction.y * sine, direction.x * sine + direction.y * cosine };
+}
+
+void PlayerShotManager::SpawnSplits() {
+    float angle = splitAngleDeg_ * std::numbers::pi_v<float> / 180.0f;
+    for (const Split& split : splits_) {
+        // 当たった弾の向きを、左右に同じ角度だけ回したV字の2発
+        const float angles[kSplitCount] = { angle, -angle };
+        for (float splitAngle : angles) {
+            Launch(split.position, Rotate(split.direction, splitAngle), splitSpeed_, splitRange_, split.chainId);
+        }
+    }
+}
+
+void PlayerShotManager::Draw() {
+    // 球のモデルは半径1なので、指定の大きさの半分を掛ける
+    Vector3 scale = { size_.x * 0.5f, size_.y * 0.5f, size_.z * 0.5f };
+
+    uint32_t count = 0;
+    for (const Shot& shot : shots_) {
+        if (!shot.isActive) {
+            continue;
+        }
+
+        // 長い軸（+Z）が進む向きへ向くように、Y軸まわりにだけ回す。+ZはY軸まわりの回転θで(sinθ, cosθ)へ向く
+        float yaw = std::atan2(shot.direction.x, shot.direction.y);
+        Vector3 position = { shot.position.x, kShotHeight, shot.position.z };
+
+        WorldTransforms::TransformData& data = transforms_.transformDatas_[count];
+        data.worldMatrix = Matrix4x4::MakeScaleMatrix(scale) * Matrix4x4::MakeRotateYMatrix(yaw) * Matrix4x4::MakeTranslateMatrix(position);
+        data.color = color_;
+        ++count;
+    }
+
+    // 飛んでいる弾がなければ登録しない
+    if (count == 0) {
+        return;
+    }
+    renderQueue_->SubmitInstancing(model_, count, transforms_, 1.0f, BlendMode::kBlendModeNormal, &material_.GetMaterialBuffer());
+}

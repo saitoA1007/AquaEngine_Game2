@@ -15,10 +15,8 @@
 #include "Application/Game/Enemy/Enemy.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
 #include "Application/Game/Enemy/EnemyGrid.h"
-#include "Application/Game/Enemy/EnemyGaugeView.h"
 #include "Application/Game/Enemy/EnemyBulletPool.h"
 #include "Application/Game/Enemy/EnemyIO.h"
-#include "Application/Game/Player/IceMistInfo.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
 #ifdef USE_IMGUI
 #include "Application/Game/Enemy/EnemyListEditor.h"
@@ -47,11 +45,9 @@ public:
     /// </summary>
     /// <param name="modelManager">モデル取得用。コンストラクタの間だけ使い、保持しない。</param>
     /// <param name="fieldRadius">グリッドの範囲を決めるフィールド半径</param>
-    /// <param name="camera">氷ゲージの表示位置を求めるカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
-    /// <param name="whiteTextureHandle">氷ゲージの矩形に使う白いテクスチャのハンドル</param>
     /// <param name="bulletTextureHandle">敵の弾の丸い絵のテクスチャのハンドル</param>
     /// <param name="shatterEffect">砕けた位置を伝える先。シーンが所有し、このオブジェクトより長く生存する。</param>
-    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, const GameEngine::Camera* camera, uint32_t whiteTextureHandle, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect);
+    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect);
     ~EnemyManager() override = default;
 
     /// <summary>
@@ -78,14 +74,7 @@ public:
     EnemyOutput UpdateEnemies(const EnemyInput& input);
 
     /// <summary>
-    /// 氷霧を範囲内の敵へ当てる。凍っていない敵は氷ゲージを進め、凍っている敵は砕く。
-    /// 同じ氷霧で凍った敵は砕かない。撃破した敵は破片を飛ばす。前フレームのグリッドを使うため、UpdateEnemiesより前でも呼べる。
-    /// </summary>
-    /// <param name="info">氷霧の情報。保持しない。</param>
-    void ApplyIceMist(const IceMistInfo& info);
-
-    /// <summary>
-    /// 敵を撃破したときに呼ぶ関数を設定する。氷霧と氷塊のどちらで倒した場合も呼ばれる。解放（倒れない）では呼ばれない。
+    /// 敵を撃破したときに呼ぶ関数を設定する。凍結の時間切れによる解放（倒れない）では呼ばれない。
     /// </summary>
     /// <param name="callback">撃破の情報を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
     void SetDefeatCallback(const std::function<void(const EnemyDefeatInfo&)>& callback) { defeatCallback_ = callback; }
@@ -119,20 +108,21 @@ public:
     bool GetTargetPosition(const EnemyTarget& target, Vector3& position) const;
 
     /// <summary>
-    /// 氷塊が当たった処理。凍っていない敵は氷ゲージを大きく進め、凍っている敵は砕く。
-    /// 氷霧と違い、同じ連鎖で凍った敵も砕ける。標的が無効なら何もしない。
+    /// 自機の弾が当たった処理。凍っていない敵は凍らせ、凍っている敵は割って撃破する（破片を飛ばし、撃破を通知する）。
+    /// 敵一覧のiceThresholdとbreakCountは、段階1では参照しない（凍るのも割れるのも1発。ボスで使う可能性があるため項目は残す）。
     /// </summary>
     /// <param name="target">当たった標的</param>
-    /// <param name="icePower">凍っていない敵の氷ゲージへ足す量</param>
-    /// <param name="chainId">発射元の氷霧のID。撃破の通知に添える</param>
-    void ApplyShardHit(const EnemyTarget& target, float icePower, uint32_t chainId);
+    /// <param name="chainId">発射元の自機の弾のID。撃破の通知に添える</param>
+    /// <param name="position">当たった敵の中心。標的が無効なら変えない</param>
+    /// <returns>当てた結果</returns>
+    ShotHitResult ApplyShotHit(const EnemyTarget& target, uint32_t chainId, Vector3& position);
 
 private:
     /// <summary>
-    /// 凍った敵を砕く。撃破なら破片を飛ばして撃破を通知し、解放なら次のEmitReleaseShattersが殻だけを飛ばす。
+    /// 凍った敵を割って撃破する。破片を飛ばし、撃破を通知する。
     /// </summary>
-    /// <param name="enemy">砕く敵（凍っていること）</param>
-    /// <param name="chainId">撃破の通知に添える連鎖のID（氷霧で倒したときは0、氷塊は発射元の氷霧のID）</param>
+    /// <param name="enemy">割る敵（凍っていること）</param>
+    /// <param name="chainId">撃破の通知に添える連鎖のID</param>
     void ShatterEnemy(Enemy* enemy, uint32_t chainId);
 
     /// <summary>
@@ -172,14 +162,9 @@ private:
     void CollectActiveEnemies();
 
     /// <summary>
-    /// 各個体の氷ゲージと行動を更新する。
+    /// 各個体の凍結の時間と行動を更新する。
     /// </summary>
     void UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime);
-
-    /// <summary>
-    /// 解放された敵の位置から、氷の殻だけの破片を飛ばす。
-    /// </summary>
-    void EmitReleaseShatters();
 
     /// <summary>
     /// 動いている敵と凍った敵の重なりを解消し、壁を回り込ませる。
@@ -219,15 +204,12 @@ private:
 private:
     // 調整値
     float spawnDistance_ = 28.0f;    // プレイヤーからのスポーン距離
-    float freezeRate_ = 1.0f;        // 氷エリア内で氷ゲージが進む速さ（ゲージ/秒）
-    float decayRate_ = 0.5f;         // 氷エリア外で氷ゲージが減る速さ（ゲージ/秒）
     float frozenDuration_ = 10.0f;   // 凍ってから解放までの時間（秒）
     float meltTime_ = 0.6f;          // 解放の直前に、殻が縮んで溶ける時間（秒）。0で溶ける表現なし
     float shellScale_ = 1.4f;       // 氷の殻の大きさ（見た目の大きさに対する倍率）
     Vector4 shellColor_ = { 0.6f, 0.85f, 1.0f, 1.0f }; // 氷の殻の色
     bool enableEnemyWall_ = false;       // 動く敵が凍った敵を押し出されて避けるか（密度が高いため既定では無効。後で重なりの対応を決める）
     bool enableWallPushPlayer_ = false;  // 凍った敵がプレイヤーを押し戻すか（同上）
-    EnemyGaugeView::Settings gaugeSettings_; // 氷ゲージの表示の調整値
     float slideStrength_ = 1.0f;     // 壁に真正面からぶつかったときの横滑りの強さ（移動速度に対する倍率）
 
     // 定数
@@ -236,7 +218,6 @@ private:
     static constexpr float kGridLag = 0.25f;         // グリッドが1フレーム古いことを補う検索の余白
     static constexpr int32_t kResolveIterations = 2; // 壁の重なりを解消する繰り返し回数
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
-    inline static const char* kGaugeModelName = "plane.obj";  // 氷ゲージに使う平面モデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
 
     // 状態
@@ -251,12 +232,10 @@ private:
     std::vector<float> spawnWeights_;    // 現在のルールの重み（pools_と同じ並び）
     std::vector<float> spawnCandidates_; // 抽選中の重み（使い回す）
     float maxEnemyRadius_ = 0.0f;    // 全種類の当たり半径の最大値
-    Vector3 lastPlayerPosition_ = { 0.0f, 0.0f, 0.0f }; // 直近のプレイヤー位置（ゲージの表示数を絞る基準。表示のためだけにコピーを持つ）
     EnemyGrid grid_;
     ShatterEffectManager* shatterEffect_ = nullptr; // 破砕の破片（所有しない）
     std::function<void(const EnemyDefeatInfo&)> defeatCallback_; // 撃破の通知先（GameSceneが設定する）
     uint32_t spawnCounter_ = 0;      // 出現させた敵の数（出現ごとの連番の採番に使う）
-    std::unique_ptr<EnemyGaugeView> gaugeView_; // 氷ゲージの仮表示（平面モデルが要るためコンストラクタで作る）
     std::unique_ptr<EnemyBulletPool> bulletPool_; // 敵の弾（敵へはEnemyContextのポインタで渡す）
 
     // 描画

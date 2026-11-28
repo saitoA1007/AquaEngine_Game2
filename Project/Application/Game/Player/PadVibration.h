@@ -4,7 +4,7 @@
 #include "DebugParameter.h"
 
 /// <summary>
-/// コントローラーの振動。チャージ中の連続した振動と、氷霧・命中の短い振動をまとめ、重なったときは最大値を出す。
+/// コントローラーの振動。命中と被弾の短い振動をまとめ、重なったときは最大値を出す。
 /// 左右のモーターは同じ値で、強さと長さはDebugParameterで調整する。
 /// エンジンの振動は次に呼ぶまで続くため、毎フレームのUpdateで長さを管理し、破棄時に止める。
 /// </summary>
@@ -22,18 +22,7 @@ public:
     ~PadVibration();
 
     /// <summary>
-    /// 長押しでチャージ中かを設定する。trueの間、チャージの強さで振動し続ける。毎フレーム呼ぶ。
-    /// </summary>
-    /// <param name="isCharging">チャージ中か</param>
-    void SetCharging(bool isCharging) { isCharging_ = isCharging; }
-
-    /// <summary>
-    /// 氷霧を発生させたときの振動を始める。
-    /// </summary>
-    void PlayRelease() { releaseTimer_ = releaseTime_; }
-
-    /// <summary>
-    /// 氷塊が敵に命中したときの振動を始める。命中のたびに時間が延びる。
+    /// 自機の弾が敵に命中したときの振動を始める。命中のたびに時間が延びる。
     /// </summary>
     void PlayHit() { hitTimer_ = hitTime_; }
 
@@ -67,17 +56,12 @@ private:
 private:
     // 調整値
     bool isEnabled_ = true;           // 振動を出すか
-    float chargeStrength_ = 0.2f;     // 長押しでチャージ中の強さ
-    float releaseStrength_ = 0.6f;    // 離して氷霧を発生させたときの強さ
-    float hitStrength_ = 0.35f;       // 氷塊が敵に命中したときの強さ
-    float releaseTime_ = 0.15f;       // 氷霧の振動の長さ（秒）
+    float hitStrength_ = 0.35f;       // 弾が敵に命中したときの強さ
     float hitTime_ = 0.08f;           // 命中の振動の長さ（秒）
     float damageStrength_ = 1.0f;     // 被弾したときの強さ
     float damageTime_ = 0.35f;        // 被弾の振動の長さ（秒）
 
     // 状態
-    bool isCharging_ = false;         // 長押しでチャージ中か
-    float releaseTimer_ = 0.0f;       // 氷霧の振動の残り時間（秒）
     float hitTimer_ = 0.0f;           // 命中の振動の残り時間（秒）
     float damageTimer_ = 0.0f;        // 被弾の振動の残り時間（秒）
     float lastStrength_ = 0.0f;       // 最後に送った強さ

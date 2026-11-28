@@ -4,29 +4,29 @@
 #include "IGameObject.h"
 #include "InputCommand.h"
 #include "DebugParameter.h"
+#include "Camera.h"
+#include "Vector2.h"
 #include "Vector3.h"
 #include "Vector4.h"
 #include "Application/Game/Player/PlayerStats.h"
 #include "Application/Game/Field/Field.h"
-#include "Application/Game/Player/IceAreaView.h"
 #include "Application/Game/Player/PlayerView.h"
-#include "Application/Game/Player/IceMistInfo.h"
 
 /// <summary>
-/// プレイヤー。移動、フィールド内への制限、Aボタンのチャージと氷霧の発生を行う。
-/// 氷霧はコールバックで通知するだけで、敵の中身は知らない。
+/// プレイヤー。移動、フィールド内への制限、狙いの向きの決定、弾の発射の指示を行う。
+/// 弾はコールバックで1発ずつ通知するだけで、弾と敵の中身は知らない。
 /// </summary>
 class Player : public GameEngine::IGameObject {
 public:
     /// <summary>
-    /// 見た目・入力・フィールド・強化値を参照する。
+    /// 見た目・入力・フィールド・強化値・カメラを参照する。
     /// </summary>
     /// <param name="viewAssets">自機の見た目（核と枠）に使うモデル。モデルは管理クラスが所有する。</param>
-    /// <param name="iceAreaAssets">氷エリアの描画に使うモデルとテクスチャ。モデルは管理クラスが所有する。</param>
     /// <param name="inputCommand">入力機能。シーンが所有する。</param>
     /// <param name="field">移動制限に使うフィールド。GameObjectManagerが所有し、シーン終了まで有効。</param>
     /// <param name="stats">移動速度などの強化値。GameSceneが所有する。</param>
-    Player(const PlayerViewAssets& viewAssets, const IceAreaAssets& iceAreaAssets, GameEngine::InputCommand* inputCommand, const Field* field, const PlayerStats* stats);
+    /// <param name="camera">マウスの位置から狙いの向きを求めるカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
+    Player(const PlayerViewAssets& viewAssets, GameEngine::InputCommand* inputCommand, const Field* field, const PlayerStats* stats, const GameEngine::Camera* camera);
     ~Player() override = default;
 
     void Initialize() override;
@@ -49,33 +49,17 @@ public:
     float GetRadius() const { return radius_; }
 
     /// <summary>
-    /// 現在の氷エリアの半径を取得する。氷エリアはプレイヤーを中心に常に存在し、チャージ中は広がる。
-    /// </summary>
-    float GetIceAreaRadius() const { return currentIceAreaRadius_; }
-
-    /// <summary>
-    /// Aを押してチャージ中かを返す。氷塊の回収に使う。
-    /// </summary>
-    bool IsCharging() const { return isCharging_; }
-
-    /// <summary>
-    /// 入力の有効・無効を切り替える。falseにするとチャージを取り消し、氷霧を出さない。
-    /// 入力を戻すまでチャージも氷霧も受け付けず、戻した後もAを一度離すまでチャージを始めない。移動は止めない（止めるのはタイムスケール）。
+    /// 入力の有効・無効を切り替える。falseの間は弾を撃たない。
+    /// 戻した後は、撃つ入力を一度離すまで撃ち始めない。移動は止めない（止めるのはタイムスケール）。
     /// </summary>
     /// <param name="isEnabled">入力を受け付けるか</param>
     void SetInputEnabled(bool isEnabled);
 
     /// <summary>
-    /// 氷霧を発生させたときに呼ぶ関数を設定する。
+    /// 弾を1発撃つたびに呼ぶ関数を設定する。引数は撃ち出す位置と進む向き（xがワールドのX、yがワールドのZ。長さ1）。
     /// </summary>
-    /// <param name="callback">氷霧の情報を受け取る関数。呼び出し先がプレイヤーより長く生存する必要がある。</param>
-    void SetIceMistCallback(const std::function<void(const IceMistInfo&)>& callback) { iceMistCallback_ = callback; }
-
-    /// <summary>
-    /// 氷塊が飛んでいる数を伝える。1つでもあれば連鎖中として、見た目の回転が速くなる。毎フレームGameSceneが呼ぶ。
-    /// </summary>
-    /// <param name="count">飛んでいる氷塊の数</param>
-    void SetFlyingShardCount(int32_t count) { flyingShardCount_ = count; }
+    /// <param name="callback">呼び出し先がプレイヤーより長く生存する必要がある。</param>
+    void SetShotCallback(const std::function<void(const Vector3&, const Vector2&)>& callback) { shotCallback_ = callback; }
 
     /// <summary>
     /// 現在のHPを取得する。
@@ -117,65 +101,67 @@ private:
     Vector3 GetMoveDirection() const;
 
     /// <summary>
-    /// クールタイムを進め、Aの長押しでチャージし、離したら氷霧を発生させる。
+    /// 最後に動かした方（右スティックかマウス）で狙いの向きを決める。どちらも動いていなければ直前の向きを保つ。
     /// </summary>
-    void UpdateIceMist(float deltaTime);
+    void UpdateAim();
 
     /// <summary>
-    /// チャージ中は氷エリアを広げ、チャージしていないときは元の大きさに戻す。
+    /// マウスが指している地点（弾の高さの平面上）へ、狙いの向きを向ける。
     /// </summary>
-    void UpdateIceAreaRadius();
+    /// <param name="mousePosition">マウスの位置（ウィンドウのクライアント座標）</param>
+    void AimAtScreenPosition(const Vector2& mousePosition);
 
     /// <summary>
-    /// 自機の見た目へ、チャージの進み具合と連鎖中かを渡して進める。
+    /// クールタイムを進め、撃つ入力を押している間はクールタイムごとに撃つ。
+    /// </summary>
+    void UpdateShooting(float deltaTime);
+
+    /// <summary>
+    /// 1回分の弾を撃つ。2発以上なら、狙いの向きを中心にした扇形に広げる。
+    /// </summary>
+    void FireShots();
+
+    /// <summary>
+    /// 自機の見た目の状態を進める。
     /// </summary>
     void UpdatePlayerView(float deltaTime);
-
-    /// <summary>
-    /// 氷霧を発生させ、コールバックで通知する。単押しは狭く弱い。長押しはチャージ量で範囲と威力が上がる。
-    /// </summary>
-    void FireIceMist();
 
 private:
     // 調整値
     float radius_ = 0.5f; // 自機の半径（境界の余白。見た目の大きさはPlayerViewの調整値）
-    float baseIceAreaRadius_ = 4.0f;  // 氷エリアの元の半径（チャージしていないとき。単押しの氷霧の半径）（仮）
-    float maxIceAreaRadius_ = 8.0f;   // フルチャージ時の氷エリアの半径（仮）
-    float tapThreshold_ = 0.2f;       // 単押しとみなす押している時間の上限（秒）（仮）
-    float maxChargeTime_ = 1.5f;      // フルチャージまでの時間（秒）。フルチャージは保持できる（仮）
-    float mistCooldownTime_ = 0.1f;   // 氷霧を出した後の共通のクールタイム（秒）。単押し・長押しとも同じ。この間は次の氷霧を出せない。移動は止まらない（仮）
-    float tapPower_ = 0.8f;           // 単押しの威力（敵の氷ゲージへ足す量）（仮）
-    float maxChargePower_ = 3.0f;     // フルチャージの威力（仮）
+    float shotCooldownTime_ = 0.3f;   // 撃ってから次に撃てるまでの時間（秒）
+    int32_t shotCount_ = 1;           // 1回に撃つ弾の数
+    float shotSpreadAngleDeg_ = 10.0f; // 2発以上撃つときの、隣の弾との角度（度）
     int32_t initialHp_ = 3;        // 初期HP
     float invincibleTime_ = 1.0f;  // 被弾後の無敵時間（秒）（仮）
     float blinkInterval_ = 0.1f;   // 無敵時間中の点滅の間隔（秒）。この間隔ごとに描画する・しないを切り替える
 
     // 定数
     static constexpr float kStickThreshold = 0.2f; // スティックを入力として扱う最小の倒し量（入力コマンドの閾値に合わせる）
+    static constexpr int32_t kMaxShotCount = 32;   // 1回に撃てる弾の数の上限
+    static constexpr float kScreenWidth = 1280.0f; // ゲーム画面の大きさ（GameCameraの生成と同じ）
+    static constexpr float kScreenHeight = 720.0f;
+    inline static const char* kShootCommand = "Shoot"; // 撃つ入力コマンドの名前（GameSceneが登録する）
 
     // 状態
     Vector3 position_ = { 0.0f, 0.5f, 0.0f }; // XZは平面上の位置、Yは球が地面に接する高さ
     int32_t hp_ = 0;                          // 現在のHP
     float invincibleTimer_ = 0.0f;            // 無敵時間の残り（秒）
-    float currentIceAreaRadius_ = 0.0f;       // 現在の氷エリアの半径（チャージで広がる）
-    bool isCharging_ = false;                 // Aを押してチャージ中か
-    bool isInputEnabled_ = true;              // チャージと氷霧の入力を受け付けるか
-    bool waitReleaseBeforeCharge_ = false;    // 入力を戻した後、Aを離すまでチャージを始めないか
-    float chargeTimer_ = 0.0f;                // チャージの経過時間（秒）
-    float cooldownTimer_ = 0.0f;              // クールタイムの残り（秒）
-    int32_t flyingShardCount_ = 0;            // 飛んでいる氷塊の数（GameSceneから受け取る。見た目の回転にだけ使う）
-    Vector3 moveDirection_ = { 0.0f, 0.0f, 0.0f }; // 今フレームの移動方向（氷霧の通知に添える）
-    uint32_t mistCounter_ = 0;                // 発生させた氷霧の数（IDの採番に使う）
+    bool isInputEnabled_ = true;              // 撃つ入力を受け付けるか
+    bool waitReleaseBeforeShot_ = false;      // 入力を戻した後、撃つ入力を離すまで撃たないか
+    float cooldownTimer_ = 0.0f;              // 次に撃てるまでの残り（秒）
+    Vector2 aimDirection_ = { 0.0f, 1.0f };   // 狙いの向き（xがワールドのX、yがワールドのZ。長さ1。初期は画面の上）
+    Vector2 previousMousePosition_ = { 0.0f, 0.0f }; // 前のフレームのマウスの位置（動いたかの判定に使う）
 
     // 参照（所有しない）
     GameEngine::InputCommand* inputCommand_ = nullptr;
     const Field* field_ = nullptr;
     const PlayerStats* stats_ = nullptr;
-    std::function<void(const IceMistInfo&)> iceMistCallback_; // 氷霧の通知先（GameSceneが設定する）
+    const GameEngine::Camera* camera_ = nullptr;
+    std::function<void(const Vector3&, const Vector2&)> shotCallback_; // 発射の通知先（GameSceneが設定する）
 
     // 描画
     PlayerView playerView_;   // 自機の見た目（浮いた核と回る枠）。差し替え可能
-    IceAreaView iceAreaView_; // 氷エリアの見た目。差し替え可能
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

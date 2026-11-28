@@ -16,11 +16,11 @@ struct EnemyDefinition {
     float visualScale = 0.4f;                // 見た目の大きさ（球の半径）
     float radius = 0.4f;                     // 当たりの半径
     float moveSpeed = 3.0f;                  // 移動速度（ワールド単位/秒）
-    float iceThreshold = 1.5f;               // 氷ゲージの閾値。この値に達すると凍る
+    float iceThreshold = 1.5f;               // 氷ゲージの閾値。段階1では参照しない（凍るのは弾1発。ボスで使う可能性があるため残す）
     int32_t contactDamage = 1;               // 接触ダメージ
     int32_t exp = 1;                         // 倒したときの経験値（B3以降で使う）
-    int32_t iceShardCount = 1;               // 倒したときに落とす氷塊の数（B4で使う）
-    int32_t breakCount = 1;                  // 倒すのに必要な砕く回数（B3以降で使う）
+    int32_t iceShardCount = 1;               // 落とす氷塊の数。氷塊をなくしたため参照しない（一覧の形式は変えない）
+    int32_t breakCount = 1;                  // 倒すのに必要な砕く回数。段階1では参照しない（割れるのは弾1発。ボスで使う可能性があるため残す）
     int32_t poolSize = 100;                  // 事前に確保する個体数（同時に存在できる上限）
     Vector4 color = { 1.0f, 0.5f, 0.1f, 1.0f }; // 種類ごとの色（オレンジ系統）
     std::map<std::string, float> extras;     // 種類固有の追加の値（名前と数値の組）

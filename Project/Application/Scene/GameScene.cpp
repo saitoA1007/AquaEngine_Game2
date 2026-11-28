@@ -61,8 +61,8 @@ void GameScene::Update() {
 	// シーン更新はオブジェクト更新の後に走るため、更新後のプレイヤー位置を敵が使える
 	StepEnemies();
 
-	// 敵の更新後の位置で、氷塊の回収と連鎖を進める
-	StepIceShards();
+	// 敵の更新後の位置で、自機の弾を進めて当てる
+	StepPlayerShots();
 
 	// 終わりの条件を判定する。終わっている間は行き先の選択を見る
 	CheckGameEnd();
@@ -71,9 +71,8 @@ void GameScene::Update() {
 	// 止めるかどうかをタイムスケールへ反映する
 	UpdateTimeScale();
 
-	// 長押しの振動を伝え、そのフレームの振動を出す（氷霧と命中は発生時に要求済み）。ゲームオーバー中は振動を止めたままにする
+	// そのフレームの振動を出す（命中と被弾は発生時に要求済み）。ゲームオーバー中は振動を止めたままにする
 	if (!IsGameStopped()) {
-		padVibration_->SetCharging(player_->IsCharging());
 		padVibration_->Update();
 	}
 
@@ -91,7 +90,7 @@ void GameScene::Draw() {
 void GameScene::LoadAssets() {
 	// モデルを取得する
 	sphereModel_ = modelManager_->GetNameByModel("sphere.obj");
-	planeModel_ = modelManager_->GetNameByModel("plane.obj");
+	planeXZModel_ = modelManager_->GetNameByModel("planeXZ.obj");
 	shellShardModel_ = modelManager_->GetNameByModel(kShellShardModelName);
 
 	// フィールドの床の円盤を取得する（Resources/Models/FieldCrystal。半径1、UVは真上からの投影）
@@ -124,7 +123,7 @@ void GameScene::LoadAssets() {
 	// 背景のテクスチャを取得する
 	skyboxTextureHandle_ = textureManager_->GetHandleByName("iceNightSky.dds");
 
-	// 氷ゲージの矩形に使う白いテクスチャを取得する
+	// UIの矩形と自機の弾に使う白いテクスチャを取得する
 	whiteTextureHandle_ = textureManager_->GetHandleByName("white2x2.png");
 
 	// HIT表示の氷の破裂の画像を取得する（Resources/Textures/UI/Combo）
@@ -142,33 +141,18 @@ void GameScene::LoadAssets() {
 	playerViewAssets_.core = hpHudModels_.core;
 	playerViewAssets_.frame = hpHudModels_.frame;
 
-	// 氷エリアのモデルと画像を取得する（Resources/Models/IceArea、Resources/Textures/IceArea）
-	iceAreaAssets_.slab = modelManager_->GetNameByModel("iceAreaSlab.gltf");
-	iceAreaAssets_.plane = modelManager_->GetNameByModel("planeXZ.obj");
-	iceAreaAssets_.slabTexture = textureManager_->GetHandleByName("iceAreaSlabStylized.png");
-	iceAreaAssets_.slabHighlight = textureManager_->GetHandleByName("iceAreaSlabHighlight.png");
-	iceAreaAssets_.rimLine = textureManager_->GetHandleByName("iceAreaRimLine.png");
-	iceAreaAssets_.snowflake = textureManager_->GetHandleByName("iceAreaSnowflake.png");
-
-
 	// 取得できなかったモデルがないか確認する
 	assert(fieldDiscModel_ != nullptr);
 	assert(sphereModel_ != nullptr);
-	assert(planeModel_ != nullptr);
+	assert(planeXZModel_ != nullptr);
 	assert(shellShardModel_ != nullptr);
 	assert(hpHudModels_.frame != nullptr);
 	assert(hpHudModels_.core != nullptr);
 	assert(hpHudModels_.shard != nullptr);
 	assert(playerViewAssets_.core != nullptr);
 	assert(playerViewAssets_.frame != nullptr);
-	assert(iceAreaAssets_.slab != nullptr);
-	assert(iceAreaAssets_.plane != nullptr);
 
 	// 画像は取得できないと0が返るため、0でないことを確認する
-	assert(iceAreaAssets_.slabTexture != 0);
-	assert(iceAreaAssets_.slabHighlight != 0);
-	assert(iceAreaAssets_.rimLine != 0);
-	assert(iceAreaAssets_.snowflake != 0);
 	assert(comboBurstTextureHandle_ != 0);
 	assert(enemyBulletTextureHandle_ != 0);
 	assert(skyboxTextureHandle_ != 0);
@@ -209,35 +193,34 @@ void GameScene::CreateGameObjects(Model* sphereModel) {
 	field_ = gameObjectManager_->AddObject<Field>(fieldDiscModel_, rockModels_, iceCrackAlbedoTextureHandle_, iceCrackNormalTextureHandle_);
 
 	// フィールドの外の見た目（雪原と氷の結晶）。半径と壁の幅はFieldから読む
-	gameObjectManager_->AddObject<FieldScenery>(field_, crystalModels_, iceAreaAssets_.plane, snowAlbedoTextureHandle_, snowNormalTextureHandle_);
+	gameObjectManager_->AddObject<FieldScenery>(field_, crystalModels_, planeXZModel_, snowAlbedoTextureHandle_, snowNormalTextureHandle_);
 
 	// プレイヤー
-	player_ = gameObjectManager_->AddObject<Player>(playerViewAssets_, iceAreaAssets_, inputCommand_, field_, &playerStats_);
+	player_ = gameObjectManager_->AddObject<Player>(playerViewAssets_, inputCommand_, field_, &playerStats_, gameCamera_->GetCamera());
 
-	// 氷霧の発生を受け取る。氷霧の見た目と破片は敵より先に作る
-	iceMistEffect_ = gameObjectManager_->AddObject<IceMistEffect>(planeModel_, textureManager_, whiteTextureHandle_);
+	// 破片は敵より先に作る
 	shatterEffect_ = gameObjectManager_->AddObject<ShatterEffectManager>(shellShardModel_);
-	player_->SetIceMistCallback([this](const IceMistInfo& info) { OnIceMist(info); });
 
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）
-	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), gameCamera_->GetCamera(), whiteTextureHandle_, enemyBulletTextureHandle_, shatterEffect_);
+	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, shatterEffect_);
 
-	// 氷塊（敵より後に作る）。撃破した敵の位置に氷塊を落とす
-	iceShardManager_ = gameObjectManager_->AddObject<IceShardManager>(sphereModel, planeModel_, textureManager_, enemyManager_);
+	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す
+	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(sphereModel, whiteTextureHandle_, enemyManager_);
+	player_->SetShotCallback([this](const Vector3& position, const Vector2& direction) { playerShotManager_->Fire(position, direction); });
+
 	// 経験値とフェーズ（敵一覧を読んだ後に作る）。フェーズの出現ルールの変更を敵へ渡す
 	phaseDirector_ = gameObjectManager_->AddObject<PhaseDirector>(enemyManager_->GetDefinitions());
 	phaseDirector_->SetRuleChangedCallback([this]() { ApplySpawnRule(); });
 	ApplySpawnRule();
 
-	// 撃破の通知で、氷塊を落とし、経験値を足し、連鎖数を数える
+	// 撃破の通知で、経験値を足し、連鎖数を数える
 	enemyManager_->SetDefeatCallback([this](const EnemyDefeatInfo& info) {
-		iceShardManager_->Drop(info.position, info.iceShardCount);
 		phaseDirector_->AddExp(info.exp);
 		comboPopupView_->AddHit(info.chainId, info.position);
 		});
 
-	// 氷塊が敵に命中するたびに振動させる
-	iceShardManager_->SetHitCallback([this]() { padVibration_->PlayHit(); });
+	// 弾が敵に命中するたびに振動させる
+	playerShotManager_->SetHitCallback([this]() { padVibration_->PlayHit(); });
 
 	// 常時表示のUIと連鎖数
 	gameHud_ = gameObjectManager_->AddObject<GameHud>(fontManager_, gameCamera_->GetCamera(), hpHudModels_, whiteTextureHandle_);
@@ -289,7 +272,7 @@ void GameScene::CheckGameEnd() {
 }
 
 void GameScene::EndGame(GameEndType endType) {
-	// 止まっている間にAを離して氷霧が出ないよう入力を切り、振動も止めてから、表示を開く
+	// 終わった後に弾を撃たないよう入力を切り、振動も止めてから、表示を開く
 	isGameEnded_ = true;
 	player_->SetInputEnabled(false);
 	padVibration_->Stop();
@@ -321,31 +304,8 @@ void GameScene::UpdateHud() {
 
 }
 
-void GameScene::OnIceMist(const IceMistInfo& info) {
-	// 処理の順番はここで決める（更新順には頼らない）。敵へ当て、氷塊へ通知し、見た目を出す。氷霧で撃破した敵の氷塊は地面に落ち、この発射には含まれない
-	enemyManager_->ApplyIceMist(info);
-	NotifyIceShards(info);
-	iceMistEffect_->Play(info.center, info.radius);
-
-	// 離して氷霧を発生させた振動。単押しも長押しも同じ
-	padVibration_->PlayRelease();
-}
-
-void GameScene::NotifyIceShards(const IceMistInfo& info) {
-	// 氷霧の範囲に合わせて、持っている氷塊を連鎖させて飛ばす
-	iceShardManager_->Launch(info);
-}
-
-void GameScene::StepIceShards() {
-	// 氷塊が見るプレイヤーの情報をまとめる
-	IceShardInput input;
-	input.playerPosition = player_->GetPosition();
-	input.isCharging = player_->IsCharging();
-
-	iceShardManager_->UpdateShards(input);
-
-	// 飛んでいる氷塊の数を自機の見た目へ伝える（連鎖中は回転が速くなる）。Playerは氷塊の管理を知らない
-	player_->SetFlyingShardCount(iceShardManager_->GetFlyingCount());
+void GameScene::StepPlayerShots() {
+	playerShotManager_->UpdateShots(field_->GetRadius());
 }
 
 void GameScene::StepEnemies() {
@@ -353,7 +313,6 @@ void GameScene::StepEnemies() {
 	EnemyInput input;
 	input.playerPosition = player_->GetPosition();
 	input.playerRadius = player_->GetRadius();
-	input.iceAreaRadius = player_->GetIceAreaRadius();
 	input.fieldRadius = field_->GetRadius();
 
 	// 敵を更新し、結果を受け取る
@@ -382,9 +341,8 @@ void GameScene::InputRegisterCommand() {
 	inputCommand_->RegisterCommand("MoveLeft", { KeyBinding{ DIK_A },PadStickBinding{ PadSide::kLeft, {-1.0f,0.0f} }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_LEFT } });
 	inputCommand_->RegisterCommand("MoveRight", { KeyBinding{ DIK_D },PadStickBinding{ PadSide::kLeft, {1.0f,0.0f} }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_RIGHT } });
 
-	// Aボタン（仮の割り当て：Spaceとパッドの A）。押している間のチャージと、離した瞬間の発生に分ける
-	inputCommand_->RegisterCommand("IceMistCharge", { KeyBinding{ DIK_SPACE, PressType::kPush }, PadButtonBinding{ XINPUT_GAMEPAD_A, PressType::kPush } });
-	inputCommand_->RegisterCommand("IceMistRelease", { KeyBinding{ DIK_SPACE, PressType::kRelease }, PadButtonBinding{ XINPUT_GAMEPAD_A, PressType::kRelease } });
+	// 撃つ（マウスの左ボタンとパッドのR2の長押し）。狙いはマウスの位置か右スティックで、Playerが直接読む
+	inputCommand_->RegisterCommand("Shoot", { MouseBinding{ 0, PressType::kPush }, PadTriggerBinding{ PadSide::kRight, PressType::kPush } });
 
 	// 終わりの表示の操作。決定（Spaceとパッドの A）は押した瞬間だけ有効。TitleSceneも同じ名前で登録する
 	inputCommand_->RegisterCommand("Decide", { KeyBinding{ DIK_SPACE, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_A, PressType::kTrigger } });

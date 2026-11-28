@@ -93,7 +93,7 @@ void ComboPopupView::StartPunch(Popup& popup) {
 }
 
 void ComboPopupView::AddHit(uint32_t chainId, const Vector3& worldPosition) {
-    // 氷霧で倒した撃破（連鎖IDが0）は数えない。氷塊で倒したときだけ数える
+    // 連鎖IDが0の撃破は数えない
     if (chainId == 0) {
         return;
     }
