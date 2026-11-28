@@ -42,6 +42,11 @@
 - 敵: 種類ごとに別モデル。熾火の塊(迫る)、彗星型(速い)、砲台虫(射撃)、一つ目(ビーム)、太陽型(全方位)。白一色で、色は`EnemyList.json`の`color`で掛ける。
 - 詳細は[A1_Models.md](A1_Models.md)。
 
+### つらら弾のモデル(A9。2026-11-29確定)
+
+- 狙って撃つ弾と分かれた弾で共用する、細長い六角錐のつらら。白一色・1メッシュ。大きさと色はプログラムで付ける。
+- モデル: `Project/Resources/Models/IcicleShot/icicleShot.gltf`。詳細は[A9_IcicleShot.md](A9_IcicleShot.md)。
+
 
 ## 2. 検討中
 
