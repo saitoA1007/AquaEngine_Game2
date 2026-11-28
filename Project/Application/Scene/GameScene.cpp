@@ -130,6 +130,9 @@ void GameScene::LoadAssets() {
 	// HIT表示の氷の破裂の画像を取得する（Resources/Textures/UI/Combo）
 	comboBurstTextureHandle_ = textureManager_->GetHandleByName("ComboBurst.png");
 
+	// 敵の弾の丸い絵を取得する（Resources/Textures。縁がぼけた白い円）
+	enemyBulletTextureHandle_ = textureManager_->GetHandleByName("circle.png");
+
 	// HPアイコン（3D）のモデルを取得する。破片モデルは核を8個に分けたもの（_cellの破壊グループが1つ）
 	hpHudModels_.frame = modelManager_->GetNameByModel("hpFrame.gltf");
 	hpHudModels_.core = modelManager_->GetNameByModel("hpCore.gltf");
@@ -167,6 +170,7 @@ void GameScene::LoadAssets() {
 	assert(iceAreaAssets_.rimLine != 0);
 	assert(iceAreaAssets_.snowflake != 0);
 	assert(comboBurstTextureHandle_ != 0);
+	assert(enemyBulletTextureHandle_ != 0);
 	assert(skyboxTextureHandle_ != 0);
 }
 
@@ -216,7 +220,7 @@ void GameScene::CreateGameObjects(Model* sphereModel) {
 	player_->SetIceMistCallback([this](const IceMistInfo& info) { OnIceMist(info); });
 
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）
-	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), gameCamera_->GetCamera(), whiteTextureHandle_, shatterEffect_);
+	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), gameCamera_->GetCamera(), whiteTextureHandle_, enemyBulletTextureHandle_, shatterEffect_);
 
 	// 氷塊（敵より後に作る）。撃破した敵の位置に氷塊を落とす
 	iceShardManager_ = gameObjectManager_->AddObject<IceShardManager>(sphereModel, planeModel_, textureManager_, enemyManager_);

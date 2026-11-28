@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "EnemyManager.h"
 #include "Application/Game/Enemy/ChaseEnemy.h"
+#include "Application/Game/Enemy/ShooterEnemy.h"
 #include "FPSCounter.h"
 #include "RandomGenerator.h"
 #include "MyMath.h"
@@ -19,11 +20,14 @@ namespace {
         if (kind == "Chase") {
             return std::make_unique<ChaseEnemy>();
         }
+        if (kind == "Shooter") {
+            return std::make_unique<ShooterEnemy>();
+        }
         throw std::runtime_error("unknown enemy kind: " + kind);
     }
 }
 
-EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, const Camera* camera, uint32_t whiteTextureHandle, ShatterEffectManager* shatterEffect)
+EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, const Camera* camera, uint32_t whiteTextureHandle, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect)
     : shatterEffect_(shatterEffect) {
     // 敵一覧を読み込む（不正なら例外）
     definitions_ = EnemyDefinitionIO::Load(EnemyDefinitionIO::kEnemyListPath);
@@ -52,6 +56,13 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, const 
         totalEnemies += pool.enemies.size();
     }
     gaugeView_ = std::make_unique<EnemyGaugeView>(camera, planeModel, whiteTextureHandle, static_cast<uint32_t>(totalEnemies));
+
+    // 敵の弾。XZ平面の板が見つからなければ例外にする
+    Model* bulletPlateModel = modelManager->GetNameByModel(kBulletModelName);
+    if (bulletPlateModel == nullptr) {
+        throw std::runtime_error(std::string("bullet model not found: ") + kBulletModelName);
+    }
+    bulletPool_ = std::make_unique<EnemyBulletPool>(bulletPlateModel, bulletTextureHandle);
 
     drawTransform_.Initialize({ {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} });
     iceMaterial_.GetMaterialData()->color = shellColor_;
@@ -170,6 +181,7 @@ void EnemyManager::Update() {
     if (debugParam_->ApplyIfDirty()) {
         iceMaterial_.GetMaterialData()->color = shellColor_;
     }
+    bulletPool_->ApplyDebugParameters();
 }
 
 void EnemyManager::DebugUpdate() {
@@ -209,6 +221,11 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
 
     EnemyOutput output;
     ResolvePlayerContact(input, output);
+
+    // 弾は敵の行動（発射）の後に進め、自機との当たりを接触のダメージと合わせる
+    bulletPool_->Update(deltaTime, input.fieldRadius);
+    int32_t bulletDamage = bulletPool_->HitPlayer(input.playerPosition, input.playerRadius);
+    output.damage = (std::max)(output.damage, bulletDamage);
     return output;
 }
 
@@ -331,6 +348,7 @@ void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime
     context.freezeRate = freezeRate_;
     context.decayRate = decayRate_;
     context.frozenDuration = frozenDuration_;
+    context.bulletPool = bulletPool_.get();
 
     for (Enemy* enemy : active_) {
         enemy->Update(context);
@@ -608,4 +626,7 @@ void EnemyManager::Draw() {
 
     // 凍りかけの敵の頭に氷ゲージを出す
     gaugeView_->Draw(renderQueue_, gaugeSettings_, active_, lastPlayerPosition_);
+
+    // 敵の弾
+    bulletPool_->Draw(renderQueue_);
 }

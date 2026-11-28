@@ -16,6 +16,7 @@
 #include "Application/Game/Enemy/EnemyDefinition.h"
 #include "Application/Game/Enemy/EnemyGrid.h"
 #include "Application/Game/Enemy/EnemyGaugeView.h"
+#include "Application/Game/Enemy/EnemyBulletPool.h"
 #include "Application/Game/Enemy/EnemyIO.h"
 #include "Application/Game/Player/IceMistInfo.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
@@ -48,8 +49,9 @@ public:
     /// <param name="fieldRadius">グリッドの範囲を決めるフィールド半径</param>
     /// <param name="camera">氷ゲージの表示位置を求めるカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="whiteTextureHandle">氷ゲージの矩形に使う白いテクスチャのハンドル</param>
+    /// <param name="bulletTextureHandle">敵の弾の丸い絵のテクスチャのハンドル</param>
     /// <param name="shatterEffect">砕けた位置を伝える先。シーンが所有し、このオブジェクトより長く生存する。</param>
-    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, const GameEngine::Camera* camera, uint32_t whiteTextureHandle, ShatterEffectManager* shatterEffect);
+    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, const GameEngine::Camera* camera, uint32_t whiteTextureHandle, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect);
     ~EnemyManager() override = default;
 
     /// <summary>
@@ -68,7 +70,7 @@ public:
     void DebugUpdate() override;
 
     /// <summary>
-    /// 全敵を1フレーム分更新する。スポーン、凍結の進行と行動、凍った敵との重なりの解消、プレイヤーとの接触を処理する。
+    /// 全敵を1フレーム分更新する。スポーン、凍結の進行と行動、凍った敵との重なりの解消、プレイヤーとの接触、敵の弾の移動と被弾を処理する。
     /// 更新順に頼らないよう、プレイヤーの更新後にGameSceneが呼ぶ。
     /// </summary>
     /// <param name="input">プレイヤーの情報。保持しない。</param>
@@ -235,6 +237,7 @@ private:
     static constexpr int32_t kResolveIterations = 2; // 壁の重なりを解消する繰り返し回数
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kGaugeModelName = "plane.obj";  // 氷ゲージに使う平面モデル名
+    inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
 
     // 状態
     std::vector<EnemyDefinition> definitions_;
@@ -254,6 +257,7 @@ private:
     std::function<void(const EnemyDefeatInfo&)> defeatCallback_; // 撃破の通知先（GameSceneが設定する）
     uint32_t spawnCounter_ = 0;      // 出現させた敵の数（出現ごとの連番の採番に使う）
     std::unique_ptr<EnemyGaugeView> gaugeView_; // 氷ゲージの仮表示（平面モデルが要るためコンストラクタで作る）
+    std::unique_ptr<EnemyBulletPool> bulletPool_; // 敵の弾（敵へはEnemyContextのポインタで渡す）
 
     // 描画
     GameEngine::WorldTransform drawTransform_; // 全個体で使い回す（行列は登録時に取り込まれる）

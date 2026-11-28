@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "Vector3.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
+#include "Application/Game/Enemy/EnemyBulletPool.h"
 
 /// <summary>
 /// 敵の状態。
@@ -21,6 +22,7 @@ struct EnemyContext {
     float freezeRate = 1.0f;                         // 氷エリア内で氷ゲージが進む速さ（ゲージ/秒）
     float decayRate = 0.5f;                          // 氷エリア外で氷ゲージが減る速さ（ゲージ/秒）
     float frozenDuration = 10.0f;                    // 凍ってから解放までの時間（秒）
+    EnemyBulletPool* bulletPool = nullptr;           // 弾を撃つ先（EnemyManagerが所有する）
 };
 
 /// <summary>
@@ -123,6 +125,7 @@ public:
 
     /// <summary>
     /// 見た目の向き（Y軸まわりの回転。ラジアン）。モデルの前（+Z）が移動の向きへ向く角度で、止まっている間は直前の向きを保つ。
+    /// 派生クラスがSetFacingYawで指定したフレームは、その向きになる。
     /// </summary>
     float GetFacingYaw() const { return facingYaw_; }
 
@@ -152,6 +155,16 @@ protected:
     /// 氷が砕けて解放された瞬間の処理。
     /// </summary>
     virtual void OnReleased() {}
+
+    /// <summary>
+    /// このフレームの見た目の向きを指定する。指定したフレームは、移動の向きから向きを求め直さない。
+    /// 本体を移動の向きではなく自機などへ向ける派生クラスが、UpdateBehaviorの中で呼ぶ。
+    /// </summary>
+    /// <param name="yaw">Y軸まわりの回転（ラジアン）。モデルの前（+Z）が向く角度</param>
+    void SetFacingYaw(float yaw) {
+        facingYaw_ = yaw;
+        isFacingSet_ = true;
+    }
 
 private:
     /// <summary>
@@ -191,6 +204,7 @@ private:
     float iceGauge_ = 0.0f;                // 氷ゲージ（0から閾値まで）
     float frozenTimer_ = 0.0f;             // 凍結の残り時間（秒）
     float facingYaw_ = 0.0f;               // 見た目の向き（Y軸まわり。ラジアン）
+    bool isFacingSet_ = false;             // このフレームの向きを派生クラスが指定したか
     int32_t wallSense_ = 0;                // 壁を回り込む向き
     uint32_t lastMistId_ = 0;              // 最後に凍った氷霧のID（0は氷霧以外で凍った、または凍っていない）
     int32_t brokenCount_ = 0;              // 砕かれた回数

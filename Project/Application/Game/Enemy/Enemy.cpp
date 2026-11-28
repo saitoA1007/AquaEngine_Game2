@@ -40,11 +40,18 @@ void Enemy::Update(const EnemyContext& context) {
         return;
     }
 
+    // 向きの指定は、そのフレームのUpdateBehaviorの中でだけ有効にする
+    isFacingSet_ = false;
     UpdateBehavior(context);
     UpdateFacing();
 }
 
 void Enemy::UpdateFacing() {
+    // 派生クラスが向きを指定したフレームは、その向きを保つ
+    if (isFacingSet_) {
+        return;
+    }
+
     // 止まっているときは向きを変えない
     constexpr float kMinMoveLength = 0.001f;
     if (std::abs(moveDirection_.x) + std::abs(moveDirection_.z) < kMinMoveLength) {

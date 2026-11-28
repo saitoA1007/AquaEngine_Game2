@@ -20,7 +20,7 @@ namespace {
 }
 
 const std::vector<std::string>& EnemyDefinitionIO::GetKnownKinds() {
-    static const std::vector<std::string> kKinds = { "Chase" };
+    static const std::vector<std::string> kKinds = { "Chase", "Shooter" };
     return kKinds;
 }
 
@@ -28,6 +28,10 @@ std::vector<std::string> EnemyDefinitionIO::GetRequiredExtraNames(const std::str
     // 迫る敵と速い敵は追加の値を持たない
     if (kind == "Chase") {
         return {};
+    }
+    // 射撃の敵は、発射の間隔、弾の速さ・射程・ダメージ、自機と保つ距離を持つ
+    if (kind == "Shooter") {
+        return { "fireInterval", "bulletSpeed", "bulletRange", "shotDamage", "keepDistance" };
     }
     return {};
 }

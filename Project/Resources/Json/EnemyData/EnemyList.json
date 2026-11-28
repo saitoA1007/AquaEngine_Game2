@@ -43,6 +43,34 @@
             "poolSize": 600,
             "radius": 0.4000000059604645,
             "visualScale": 0.4000000059604645
+        },
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.6000000238418579,
+                0.15000000596046448,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Shooter",
+            "exp": 2,
+            "extras": {
+                "bulletRange": 16.0,
+                "bulletSpeed": 6.0,
+                "fireInterval": 8.0,
+                "keepDistance": 10.0,
+                "shotDamage": 1.0
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 1.5,
+            "id": "shooter",
+            "kind": "Shooter",
+            "modelName": "enemyShooter.gltf",
+            "moveSpeed": 2.0,
+            "poolSize": 200,
+            "radius": 0.4000000059604645,
+            "visualScale": 0.4000000059604645
         }
     ]
 }
