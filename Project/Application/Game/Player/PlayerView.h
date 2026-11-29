@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <memory>
 #include "Model.h"
 #include "ModelComponent.h"
@@ -8,11 +9,13 @@
 #include "Vector4.h"
 
 /// <summary>
-/// 自機の描画に使うモデル。GameSceneが取得して渡す。モデルは管理クラスが所有する。
+/// 自機と照準の描画に使うモデルと画像。GameSceneが取得して渡す。モデルは管理クラスが所有する。
 /// </summary>
 struct PlayerViewAssets {
     GameEngine::Model* core = nullptr;  // 宙に浮く正八面体の核（hpCore.gltf）
     GameEngine::Model* frame = nullptr; // 核を囲む六角形の枠（hpFrame.gltf。輪はXY平面にある）
+    GameEngine::Model* aimPlate = nullptr; // 照準マークの板（planeXZ.obj）
+    uint32_t aimTextureHandle = 0;         // 照準マークの丸い絵
 };
 
 /// <summary>

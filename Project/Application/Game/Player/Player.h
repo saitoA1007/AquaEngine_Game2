@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <optional>
 #include "IGameObject.h"
 #include "InputCommand.h"
 #include "DebugParameter.h"
@@ -11,9 +12,10 @@
 #include "Application/Game/Player/PlayerStats.h"
 #include "Application/Game/Field/Field.h"
 #include "Application/Game/Player/PlayerView.h"
+#include "Application/Game/Player/AimMarkerView.h"
 
 /// <summary>
-/// プレイヤー。移動、フィールド内への制限、狙いの向きの決定、弾の発射の指示を行う。
+/// プレイヤー。移動、フィールド内への制限、狙いの向きの決定、照準の表示、弾の発射の指示を行う。
 /// 弾はコールバックで1発ずつ通知するだけで、弾と敵の中身は知らない。
 /// </summary>
 class Player : public GameEngine::IGameObject {
@@ -21,7 +23,7 @@ public:
     /// <summary>
     /// 見た目・入力・フィールド・強化値・カメラを参照する。
     /// </summary>
-    /// <param name="viewAssets">自機の見た目（核と枠）に使うモデル。モデルは管理クラスが所有する。</param>
+    /// <param name="viewAssets">自機の見た目（核と枠）と照準マークに使うモデルと画像。モデルは管理クラスが所有する。</param>
     /// <param name="inputCommand">入力機能。シーンが所有する。</param>
     /// <param name="field">移動制限に使うフィールド。GameObjectManagerが所有し、シーン終了まで有効。</param>
     /// <param name="stats">移動速度などの強化値。GameSceneが所有する。</param>
@@ -90,6 +92,12 @@ public:
     void ApplyPushback(const Vector3& offset);
 
 private:
+    // 狙いを最後に決めた入力
+    enum class AimDevice {
+        kStick, // パッドの右スティック（開始直後もこちら。初期の向きを保つ）
+        kMouse, // マウス
+    };
+
     /// <summary>
     /// 調整値をDebugParameterへ登録する。
     /// </summary>
@@ -101,15 +109,29 @@ private:
     Vector3 GetMoveDirection() const;
 
     /// <summary>
-    /// 最後に動かした方（右スティックかマウス）で狙いの向きを決める。どちらも動いていなければ直前の向きを保つ。
+    /// 最後に動かした方（右スティックかマウス）で狙いの向きを決める。
+    /// マウスのときは、マウスが止まっていても、指している地点へ毎フレーム向き直す。
     /// </summary>
     void UpdateAim();
 
     /// <summary>
-    /// マウスが指している地点（弾の高さの平面上）へ、狙いの向きを向ける。
+    /// マウスの位置から、指している地点と、ゲーム画面の中にあるかを調べ直す。
     /// </summary>
     /// <param name="mousePosition">マウスの位置（ウィンドウのクライアント座標）</param>
-    void AimAtScreenPosition(const Vector2& mousePosition);
+    void UpdateMouseTarget(const Vector2& mousePosition);
+
+    /// <summary>
+    /// ゲーム画面の座標が指している、弾の高さの平面上の地点を求める。
+    /// </summary>
+    /// <param name="screenPosition">ゲーム画面の座標</param>
+    /// <returns>光線が平面と交わらなければ値なし</returns>
+    std::optional<Vector3> FindAimPoint(const Vector2& screenPosition) const;
+
+    /// <summary>
+    /// 自機から指定の地点へ、狙いの向きを向ける。自機の真上の地点なら変えない。
+    /// </summary>
+    /// <param name="point">狙う地点</param>
+    void AimAtPoint(const Vector3& point);
 
     /// <summary>
     /// クールタイムを進め、撃つ入力を押している間はクールタイムごとに撃つ。
@@ -120,6 +142,12 @@ private:
     /// 1回分の弾を撃つ。2発以上なら、狙いの向きを中心にした扇形に広げる。
     /// </summary>
     void FireShots();
+
+    /// <summary>
+    /// 照準マークを描く。マウスなら指している地点、パッドなら自機から狙いの向きへ一定距離の地点。
+    /// 入力が無効の間は描かない。
+    /// </summary>
+    void DrawAimMarker();
 
     /// <summary>
     /// 自機の見た目の状態を進める。
@@ -135,13 +163,13 @@ private:
     int32_t initialHp_ = 3;        // 初期HP
     float invincibleTime_ = 1.0f;  // 被弾後の無敵時間（秒）（仮）
     float blinkInterval_ = 0.1f;   // 無敵時間中の点滅の間隔（秒）。この間隔ごとに描画する・しないを切り替える
+    float padAimDistance_ = 6.0f;  // パッドのときの照準マークの、自機からの距離
 
     // 定数
     static constexpr float kStickThreshold = 0.2f; // スティックを入力として扱う最小の倒し量（入力コマンドの閾値に合わせる）
     static constexpr int32_t kMaxShotCount = 32;   // 1回に撃てる弾の数の上限
-    static constexpr float kScreenWidth = 1280.0f; // ゲーム画面の大きさ（GameCameraの生成と同じ）
-    static constexpr float kScreenHeight = 720.0f;
-    inline static const char* kShootCommand = "Shoot"; // 撃つ入力コマンドの名前（GameSceneが登録する）
+    inline static const char* kShootMouseCommand = "ShootMouse"; // 撃つ入力コマンドの名前（GameSceneが登録する）
+    inline static const char* kShootPadCommand = "ShootPad";
 
     // 状態
     Vector3 position_ = { 0.0f, 0.5f, 0.0f }; // XZは平面上の位置、Yは球が地面に接する高さ
@@ -152,6 +180,9 @@ private:
     float cooldownTimer_ = 0.0f;              // 次に撃てるまでの残り（秒）
     Vector2 aimDirection_ = { 0.0f, 1.0f };   // 狙いの向き（xがワールドのX、yがワールドのZ。長さ1。初期は画面の上）
     Vector2 previousMousePosition_ = { 0.0f, 0.0f }; // 前のフレームのマウスの位置（動いたかの判定に使う）
+    AimDevice aimDevice_ = AimDevice::kStick; // 狙いを最後に決めた入力
+    std::optional<Vector3> mouseAimPoint_;    // マウスが指している地点（ゲーム画面が表示されていなければ値なし）
+    bool isMouseOnGameScreen_ = false;        // マウスがゲーム画面の中にあるか
 
     // 参照（所有しない）
     GameEngine::InputCommand* inputCommand_ = nullptr;
@@ -162,6 +193,7 @@ private:
 
     // 描画
     PlayerView playerView_;   // 自機の見た目（浮いた核と回る枠）。差し替え可能
+    AimMarkerView aimMarkerView_; // 照準マークの見た目
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

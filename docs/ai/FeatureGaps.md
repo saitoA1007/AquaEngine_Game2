@@ -49,6 +49,24 @@
 
 > `SceneRenderManager::Execute3dRequest`の`Draw3dType::Fracture`で、`request.material`が`ModelRenderer::DrawFracture`へ渡されていないため、`SubmitFracture`で指定したマテリアルが使われません。`DrawFracture`の最後の引数に`request.material`を渡していただけないでしょうか。
 
+### エディタ内のゲーム画面の位置と大きさを取得できない
+
+| 項目 | 記載内容 |
+| --- | --- |
+| 案件名・確認日 | エディタ表示中のマウス座標をゲーム画面の座標へ直すAPIがない。2026-11-29 |
+| 状態 | 採用対応(Application側で回避中)。エンジン作者に伝えるかはユーザーが判断 |
+| 目的・期待動作 | `USE_IMGUI`の構成(Debug、Development)でも、マウスの指す地点へ狙いが合い、ゲーム画面の外のクリックでは撃たない([G2_SplitShot.md](../design/G2_SplitShot.md)) |
+| 現状・根拠 | `SceneWIndow.cpp`の`Draw()`は、「GameScene」ウィンドウの内容領域に16:9を保った画像を置く(左右中央、上詰め)。`InPut.cpp`の`GetMousePosition()`はウィンドウ全体のクライアント座標(`ScreenToClient`)。ゲーム画像の位置と大きさを返す公開APIは見つからない |
+| 結論 | Application実装で対応(エンジンの並べ方を写す形) |
+| 不足内容 | ゲーム画像の矩形の取得、またはゲーム画面の座標でのマウス位置 |
+| Application側の案 | `GameScreen.cpp`で、`imgui_internal.h`の`FindWindowByName`から「GameScene」ウィンドウの内容領域を読み、`Draw()`と同じ計算をする(採用)。ウィンドウ名やエンジンの並べ方が変わるとずれる。ImGuiの内部の構造にも依存する。別のエディタのウィンドウがゲーム画像に重なっている場合は区別しない |
+| エンジン側の案 | `SceneWindow`が画像の矩形を保持して取得関数を出す、または`InputCommand`にゲーム画面の座標のマウス位置を返す関数を足す。実際には変更しない |
+| 暫定難易度 | 低。矩形の保持と取得関数の追加。AIの暫定評価であり担当者の見積もりではない |
+| 制作への影響 | なし(Application側で回避中) |
+| 人間の判断 | 2026-11-29、Application側で補正し、不足として記録する |
+| 担当者への相談 | 未判断 |
+| 検証結果 | Debug x64のビルドまで。狙いが合うかは未確認 |
+
 ## 記録方法
 
 実際の案件が発生し、記録を保存する許可がある場合に、下記項目を案件ごとに追加する。空の案件を量産しない。

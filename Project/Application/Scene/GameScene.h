@@ -90,7 +90,7 @@ private: // アセット
 
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
-	PlayerViewAssets playerViewAssets_; // 自機の核と枠のモデル（hpCore.gltf、hpFrame.gltf）
+	PlayerViewAssets playerViewAssets_; // 自機の核と枠のモデル（hpCore.gltf、hpFrame.gltf）と、照準マークの板と画像
 
 private: // ゲームの状態
 

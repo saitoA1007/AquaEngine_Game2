@@ -141,6 +141,10 @@ void GameScene::LoadAssets() {
 	playerViewAssets_.core = hpHudModels_.core;
 	playerViewAssets_.frame = hpHudModels_.frame;
 
+	// 照準マークは、仮に敵の弾と同じ板と丸い絵を使う
+	playerViewAssets_.aimPlate = planeXZModel_;
+	playerViewAssets_.aimTextureHandle = enemyBulletTextureHandle_;
+
 	// 取得できなかったモデルがないか確認する
 	assert(fieldDiscModel_ != nullptr);
 	assert(sphereModel_ != nullptr);
@@ -342,7 +346,9 @@ void GameScene::InputRegisterCommand() {
 	inputCommand_->RegisterCommand("MoveRight", { KeyBinding{ DIK_D },PadStickBinding{ PadSide::kLeft, {1.0f,0.0f} }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_RIGHT } });
 
 	// 撃つ（マウスの左ボタンとパッドのR2の長押し）。狙いはマウスの位置か右スティックで、Playerが直接読む
-	inputCommand_->RegisterCommand("Shoot", { MouseBinding{ 0, PressType::kPush }, PadTriggerBinding{ PadSide::kRight, PressType::kPush } });
+	// マウスはゲーム画面の外では撃たないため、パッドとは別のコマンドにする
+	inputCommand_->RegisterCommand("ShootMouse", { MouseBinding{ 0, PressType::kPush } });
+	inputCommand_->RegisterCommand("ShootPad", { PadTriggerBinding{ PadSide::kRight, PressType::kPush } });
 
 	// 終わりの表示の操作。決定（Spaceとパッドの A）は押した瞬間だけ有効。TitleSceneも同じ名前で登録する
 	inputCommand_->RegisterCommand("Decide", { KeyBinding{ DIK_SPACE, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_A, PressType::kTrigger } });

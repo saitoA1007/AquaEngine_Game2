@@ -252,7 +252,6 @@
     <ClCompile Include="Application\Game\Player\Player.cpp">
       <Filter>Application\Game\Player</Filter>
     </ClCompile>
-    </ClCompile>
     <ClCompile Include="Application\Game\Player\PlayerView.cpp">
       <Filter>Application\Game\Player</Filter>
     </ClCompile>
@@ -273,7 +272,6 @@
     </ClCompile>
     <ClCompile Include="Application\Game\Enemy\EnemyGrid.cpp">
       <Filter>Application\Game\Enemy</Filter>
-    </ClCompile>
     </ClCompile>
     <ClCompile Include="Application\Game\Enemy\EnemyListEditor.cpp">
       <Filter>Application\Game\Enemy</Filter>
@@ -320,7 +318,11 @@
     <ClCompile Include="Application\Game\Player\PlayerShotManager.cpp">
       <Filter>Application\Game\Player</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Player\GameScreen.cpp">
+      <Filter>Application\Game\Player</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Player\AimMarkerView.cpp">
+      <Filter>Application\Game\Player</Filter>
     </ClCompile>
     <ClCompile Include="Application\Scene\TestScene.cpp">
       <Filter>Application\Scene</Filter>
@@ -873,7 +875,6 @@
     <ClInclude Include="Application\Game\Player\PlayerStats.h">
       <Filter>Application\Game\Player</Filter>
     </ClInclude>
-    </ClInclude>
     <ClInclude Include="Application\Game\Player\PlayerView.h">
       <Filter>Application\Game\Player</Filter>
     </ClInclude>
@@ -894,7 +895,6 @@
     </ClInclude>
     <ClInclude Include="Application\Game\Enemy\EnemyGrid.h">
       <Filter>Application\Game\Enemy</Filter>
-    </ClInclude>
     </ClInclude>
     <ClInclude Include="Application\Game\Enemy\EnemyIO.h">
       <Filter>Application\Game\Enemy</Filter>
@@ -938,7 +938,6 @@
     <ClInclude Include="Application\Game\Enemy\EnemyManager.h">
       <Filter>Application\Game\Enemy</Filter>
     </ClInclude>
-    </ClInclude>
     <ClInclude Include="Application\Game\Effect\ShatterEffectManager.h">
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
@@ -948,7 +947,11 @@
     <ClInclude Include="Application\Game\Player\PlayerShotManager.h">
       <Filter>Application\Game\Player</Filter>
     </ClInclude>
+    <ClInclude Include="Application\Game\Player\GameScreen.h">
+      <Filter>Application\Game\Player</Filter>
     </ClInclude>
+    <ClInclude Include="Application\Game\Player\AimMarkerView.h">
+      <Filter>Application\Game\Player</Filter>
     </ClInclude>
     <ClInclude Include="Application\Scene\TestScene.h">
       <Filter>Application\Scene</Filter>

@@ -3,13 +3,15 @@
 #include "FPSCounter.h"
 #include "Matrix4x4.h"
 #include "Application/Game/Player/PlayerShotManager.h"
+#include "Application/Game/Player/GameScreen.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 using namespace GameEngine;
 
 Player::Player(const PlayerViewAssets& viewAssets, InputCommand* inputCommand, const Field* field, const PlayerStats* stats, const Camera* camera)
-    : inputCommand_(inputCommand), field_(field), stats_(stats), camera_(camera), playerView_(viewAssets) {
+    : inputCommand_(inputCommand), field_(field), stats_(stats), camera_(camera), playerView_(viewAssets),
+    aimMarkerView_(viewAssets.aimPlate, viewAssets.aimTextureHandle) {
 
     RegisterDebugParameters();
 
@@ -29,6 +31,10 @@ void Player::RegisterDebugParameters() {
     debugParam_->Register("cooldownTime", shotCooldownTime_, 0, kShotGroup);
     debugParam_->Register("shotCount", shotCount_, 1, kShotGroup);
     debugParam_->Register("spreadAngleDeg", shotSpreadAngleDeg_, 2, kShotGroup);
+
+    // 照準
+    const std::string kAimGroup = "Aim";
+    debugParam_->Register("padAimDistance", padAimDistance_, 0, kAimGroup);
     debugParam_->Apply();
 
     // 保存済みの初期HPを反映してから開始する
@@ -78,6 +84,7 @@ Vector3 Player::GetMoveDirection() const {
 
 void Player::Update() {
     debugParam_->ApplyIfDirty();
+    aimMarkerView_.ApplyDebugParameters();
 
     // 無敵時間を進める
     invincibleTimer_ = (std::max)(invincibleTimer_ - FpsCounter::GetGameDeltaTime(), 0.0f);
@@ -109,24 +116,46 @@ void Player::UpdateAim() {
     bool isMouseMoved = mouse.x != previousMousePosition_.x || mouse.y != previousMousePosition_.y;
     previousMousePosition_ = mouse;
 
+    // 撃てるかの判定にも使うため、狙いの入力に関係なく調べる
+    UpdateMouseTarget(mouse);
+
     // 右スティックを倒している間は、スティックの向き。スティックの上は画面の上（+Z）
     Vector2 stick = inputCommand_->GetRightStick();
     float stickLength = stick.Length();
     if (stickLength > kStickThreshold) {
         aimDirection_ = { stick.x / stickLength, stick.y / stickLength };
+        aimDevice_ = AimDevice::kStick;
         return;
     }
 
-    // マウスは動いたときだけ向きを変える
+    // マウスが動いたら、狙いの入力をマウスへ切り替える
     if (isMouseMoved) {
-        AimAtScreenPosition(mouse);
+        aimDevice_ = AimDevice::kMouse;
+    }
+
+    // 自機が動いてもカーソルの地点へ飛ぶように、毎フレーム向き直す
+    if (aimDevice_ == AimDevice::kMouse && mouseAimPoint_) {
+        AimAtPoint(*mouseAimPoint_);
     }
 }
 
-void Player::AimAtScreenPosition(const Vector2& mousePosition) {
-    // マウスの位置（左上が原点、下が+）を、画面の中央が原点で-1〜1の座標（上が+）へ直す
-    float x = mousePosition.x / kScreenWidth * 2.0f - 1.0f;
-    float y = 1.0f - mousePosition.y / kScreenHeight * 2.0f;
+void Player::UpdateMouseTarget(const Vector2& mousePosition) {
+    mouseAimPoint_ = std::nullopt;
+    isMouseOnGameScreen_ = false;
+
+    // ゲーム画面が表示されていなければ、マウスでは狙わず撃たない
+    std::optional<Vector2> screenPosition = GameScreen::FromWindowPosition(mousePosition);
+    if (!screenPosition) {
+        return;
+    }
+    mouseAimPoint_ = FindAimPoint(*screenPosition);
+    isMouseOnGameScreen_ = GameScreen::Contains(*screenPosition);
+}
+
+std::optional<Vector3> Player::FindAimPoint(const Vector2& screenPosition) const {
+    // 画面の座標（左上が原点、下が+）を、画面の中央が原点で-1〜1の座標（上が+）へ直す
+    float x = screenPosition.x / GameScreen::kWidth * 2.0f - 1.0f;
+    float y = 1.0f - screenPosition.y / GameScreen::kHeight * 2.0f;
 
     // カメラの変換（ワールド→画面）を逆にたどり、画面のその点の、手前（z=0）と奥（z=1）のワールド座標を求める。
     // この2点を結ぶ線が、マウスが指している光線になる
@@ -137,16 +166,23 @@ void Player::AimAtScreenPosition(const Vector2& mousePosition) {
     // 光線を「手前の点 + (奥 - 手前) × t」と表し、高さが弾の高さになるtを求める
     float heightDifference = farPoint.y - nearPoint.y;
     if (std::abs(heightDifference) < 0.0001f) {
-        return;
+        return std::nullopt;
     }
     float t = (PlayerShotManager::kShotHeight - nearPoint.y) / heightDifference;
     if (t < 0.0f) {
-        return;
+        return std::nullopt;
     }
 
-    // 自機からその交点への向きを、XZ平面の長さ1の向きにする。自機の真上を指しているときは変えない
-    float dx = nearPoint.x + (farPoint.x - nearPoint.x) * t - position_.x;
-    float dz = nearPoint.z + (farPoint.z - nearPoint.z) * t - position_.z;
+    return Vector3{
+        nearPoint.x + (farPoint.x - nearPoint.x) * t,
+        PlayerShotManager::kShotHeight,
+        nearPoint.z + (farPoint.z - nearPoint.z) * t };
+}
+
+void Player::AimAtPoint(const Vector3& point) {
+    // 自機からその地点への向きを、XZ平面の長さ1の向きにする。自機の真上を指しているときは変えない
+    float dx = point.x - position_.x;
+    float dz = point.z - position_.z;
     float length = std::sqrt(dx * dx + dz * dz);
     if (length < 0.0001f) {
         return;
@@ -162,13 +198,17 @@ void Player::UpdateShooting(float deltaTime) {
         return;
     }
 
-    bool isPushing = inputCommand_->IsCommandActive(kShootCommand);
+    bool isMousePushing = inputCommand_->IsCommandActive(kShootMouseCommand);
+    bool isPadPushing = inputCommand_->IsCommandActive(kShootPadCommand);
 
-    // 入力を戻した直後は、一度離すまで受け付けない
+    // 入力を戻した直後は、一度離すまで受け付けない（画面の外で押している場合も、離したことにしない）
     if (waitReleaseBeforeShot_) {
-        waitReleaseBeforeShot_ = isPushing;
+        waitReleaseBeforeShot_ = isMousePushing || isPadPushing;
         return;
     }
+
+    // マウスはゲーム画面の中にあるときだけ撃つ。パッドはいつでも撃てる
+    bool isPushing = isPadPushing || (isMousePushing && isMouseOnGameScreen_);
 
     // 押した瞬間に1発目。押し続ける間はクールタイムごと。連打してもクールタイムより速くは撃てない
     if (!isPushing || cooldownTimer_ > 0.0f) {
@@ -212,7 +252,30 @@ void Player::ApplyPushback(const Vector3& offset) {
     position_.y = radius_;
 }
 
+void Player::DrawAimMarker() {
+    if (!isInputEnabled_) {
+        return;
+    }
+
+    if (aimDevice_ == AimDevice::kMouse) {
+        if (mouseAimPoint_) {
+            aimMarkerView_.Draw(renderQueue_, *mouseAimPoint_);
+        }
+        return;
+    }
+
+    // パッドは地点を持たないため、自機から狙いの向きへ一定距離の地点に置く。押し戻し後の位置を使う
+    Vector3 point = {
+        position_.x + aimDirection_.x * padAimDistance_,
+        PlayerShotManager::kShotHeight,
+        position_.z + aimDirection_.y * padAimDistance_ };
+    aimMarkerView_.Draw(renderQueue_, point);
+}
+
 void Player::Draw() {
+    // 照準は自機の点滅に合わせて消さない
+    DrawAimMarker();
+
     // 無敵時間中は、点滅の間隔ごとに自機の描画を飛ばす（経過時間の奇数番目の間隔だけ描かない）
     if (IsInvincible()) {
         float elapsed = invincibleTime_ - invincibleTimer_;

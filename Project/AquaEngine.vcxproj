@@ -198,6 +198,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Effect\ShatterEffectManager.cpp" />
     <ClCompile Include="Application\Game\Player\PadVibration.cpp" />
     <ClCompile Include="Application\Game\Player\PlayerShotManager.cpp" />
+    <ClCompile Include="Application\Game\Player\GameScreen.cpp" />
+    <ClCompile Include="Application\Game\Player\AimMarkerView.cpp" />
     <ClCompile Include="Application\Game\Enemy\ChaseEnemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\EnemyBulletPool.cpp" />
     <ClCompile Include="Application\Game\Enemy\ShooterEnemy.cpp" />
@@ -636,6 +638,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Effect\ShatterEffectManager.h" />
     <ClInclude Include="Application\Game\Player\PadVibration.h" />
     <ClInclude Include="Application\Game\Player\PlayerShotManager.h" />
+    <ClInclude Include="Application\Game\Player\GameScreen.h" />
+    <ClInclude Include="Application\Game\Player\AimMarkerView.h" />
     <ClInclude Include="Application\Game\Enemy\ChaseEnemy.h" />
     <ClInclude Include="Application\Game\Enemy\EnemyBulletPool.h" />
     <ClInclude Include="Application\Game\Enemy\ShooterEnemy.h" />
