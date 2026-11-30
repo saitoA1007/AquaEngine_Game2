@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "PlayerShotManager.h"
 #include "FPSCounter.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -48,6 +49,7 @@ void PlayerShotManager::RegisterDebugParameters() {
     debugParam_->Register("splitSpeed", splitSpeed_, 2, kFlightGroup);
     debugParam_->Register("splitRange", splitRange_, 3, kFlightGroup);
     debugParam_->Register("splitAngleDeg", splitAngleDeg_, 4, kFlightGroup);
+    debugParam_->Register("maxSplitCount", maxSplitCount_, 5, kFlightGroup);
 
     // 当たり
     debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
@@ -77,7 +79,7 @@ PlayerShotManager::Shot* PlayerShotManager::AcquireShot() {
     return nullptr;
 }
 
-void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId) {
+void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId, uint32_t generation) {
     // 満杯なら出さない
     Shot* shot = AcquireShot();
     if (shot == nullptr) {
@@ -89,6 +91,7 @@ void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction
     shot->speed = speed;
     shot->remainingRange = range;
     shot->chainId = chainId;
+    shot->generation = generation;
     shot->isActive = true;
 }
 
@@ -100,7 +103,7 @@ void PlayerShotManager::Fire(const Vector3& position, const Vector2& direction) 
     }
 
     // 自機の弾1発ごとに、新しい連鎖のIDを使う（0は「数えない」なので1から）
-    Launch(position, { direction.x / length, direction.y / length }, shotSpeed_, shotRange_, ++shotCounter_);
+    Launch(position, { direction.x / length, direction.y / length }, shotSpeed_, shotRange_, ++shotCounter_, 0);
 }
 
 void PlayerShotManager::UpdateShots(float fieldRadius) {
@@ -176,7 +179,7 @@ void PlayerShotManager::HitEnemy(Shot& shot) {
     // 当たった弾は消える
     shot.isActive = false;
     if (result == ShotHitResult::kShattered) {
-        splits_.push_back({ enemyPosition, shot.direction, shot.chainId });
+        splits_.push_back({ enemyPosition, shot.direction, shot.chainId, shot.generation });
     }
 
     if (hitCallback_) {
@@ -191,14 +194,44 @@ Vector2 PlayerShotManager::Rotate(const Vector2& direction, float angle) {
 }
 
 void PlayerShotManager::SpawnSplits() {
-    float angle = splitAngleDeg_ * std::numbers::pi_v<float> / 180.0f;
     for (const Split& split : splits_) {
-        // 当たった弾の向きを、左右に同じ角度だけ回したV字の2発
-        const float angles[kSplitCount] = { angle, -angle };
-        for (float splitAngle : angles) {
-            Launch(split.position, Rotate(split.direction, splitAngle), splitSpeed_, splitRange_, split.chainId);
-        }
+        SpawnSplit(split);
     }
+}
+
+void PlayerShotManager::SpawnSplit(const Split& split) {
+    int32_t count = CalculateSplitCount(split.generation);
+    float step = CalculateSplitStep(count);
+
+    // 扇の中央が当たった弾の向きになるように、番号を中央からのずれに直して回す
+    float center = static_cast<float>(count - 1) * 0.5f;
+    for (int32_t i = 0; i < count; ++i) {
+        float angle = (static_cast<float>(i) - center) * step;
+        Launch(split.position, Rotate(split.direction, angle), splitSpeed_, splitRange_, split.chainId, split.generation + 1);
+    }
+}
+
+int32_t PlayerShotManager::CalculateSplitCount(uint32_t generation) const {
+    // 弾の枠より多くは出せないので、上限は枠の数までに収める
+    int32_t maxCount = std::clamp(maxSplitCount_, 1, static_cast<int32_t>(kMaxShots));
+
+    // 段数+1回だけ倍にする。上限に届いたら打ち切り、段数が大きくてもあふれないようにする
+    int32_t count = 1;
+    for (uint32_t i = 0; i <= generation && count < maxCount; ++i) {
+        count *= 2;
+    }
+    return (std::min)(count, maxCount);
+}
+
+float PlayerShotManager::CalculateSplitStep(int32_t count) const {
+    float step = 2.0f * splitAngleDeg_ * std::numbers::pi_v<float> / 180.0f;
+
+    // 扇が一周以上になると弾が重なるので、円周上に均等に並べる
+    float fullCircle = 2.0f * std::numbers::pi_v<float>;
+    if (step * static_cast<float>(count) >= fullCircle) {
+        return fullCircle / static_cast<float>(count);
+    }
+    return step;
 }
 
 uint32_t PlayerShotManager::BuildIcicleInstances() {

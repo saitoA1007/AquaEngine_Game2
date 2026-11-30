@@ -15,8 +15,8 @@
 
 /// <summary>
 /// 自機の弾。事前に確保した弾を使い回し、移動・消滅・敵との当たり・分裂・描画を行う。
-/// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを左右に回した2発の分裂弾が出る。
-/// 分裂弾も同じ規則で凍らせ、割り、分裂する。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
+/// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを中心にした扇形の分裂弾が出る。
+/// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに2倍（2、4、8…）になり、上限で止まる。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
 class PlayerShotManager : public GameEngine::IGameObject {
@@ -73,6 +73,7 @@ private:
         float speed = 0.0f;                      // 速さ（ワールド単位/秒）
         float remainingRange = 0.0f;             // 消えるまでに進める残りの距離
         uint32_t chainId = 0;                    // 連鎖のID（発射元の自機の弾のID）
+        uint32_t generation = 0;                 // 何回目の分裂でできた弾か（自機の弾は0）
         bool isActive = false;                   // 飛んでいるか
     };
 
@@ -81,6 +82,7 @@ private:
         Vector3 position = { 0.0f, 0.0f, 0.0f }; // 割れた敵の中心
         Vector2 direction = { 0.0f, 1.0f };      // 当たった弾の進む向き
         uint32_t chainId = 0;                    // 受け継ぐ連鎖のID
+        uint32_t generation = 0;                 // 当たった弾の段数
     };
 
     /// <summary>
@@ -101,7 +103,8 @@ private:
     /// <param name="speed">速さ</param>
     /// <param name="range">射程</param>
     /// <param name="chainId">連鎖のID</param>
-    void Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId);
+    /// <param name="generation">何回目の分裂でできた弾か（自機の弾は0）</param>
+    void Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId, uint32_t generation);
 
     /// <summary>
     /// 弾を1フレーム分進める。射程を使い切るか、フィールドの外へ出たら消す。
@@ -114,9 +117,28 @@ private:
     void HitEnemy(Shot& shot);
 
     /// <summary>
-    /// 予約した分裂を行う。当たった弾の向きを左右に回した2発を、割れた敵の中心から出す。
+    /// 予約した分裂を行う。
     /// </summary>
     void SpawnSplits();
+
+    /// <summary>
+    /// 割れた敵1体分の分裂弾を、当たった弾の向きを中心にした扇形で、敵の中心から出す。空きが足りなければ出せる分だけ出す。
+    /// </summary>
+    /// <param name="split">分裂の予約</param>
+    void SpawnSplit(const Split& split);
+
+    /// <summary>
+    /// 1体から出す分裂弾の数を求める。2の(段数+1)乗で、maxSplitCountが上限。
+    /// </summary>
+    /// <param name="generation">当たった弾の段数</param>
+    int32_t CalculateSplitCount(uint32_t generation) const;
+
+    /// <summary>
+    /// 扇形の隣どうしの角度を求める。splitAngleDegの2倍で、扇の全体が一周以上になるときは一周を均等に分ける。
+    /// </summary>
+    /// <param name="count">扇に並べる弾の数（1以上）</param>
+    /// <returns>角度（ラジアン）</returns>
+    float CalculateSplitStep(int32_t count) const;
 
     /// <summary>
     /// XZの向きを回す。
@@ -143,7 +165,8 @@ private:
     float shotRange_ = 16.0f;       // 自機の弾の射程
     float splitSpeed_ = 12.0f;      // 分裂弾の速さ（ワールド単位/秒）
     float splitRange_ = 8.0f;       // 分裂弾の射程
-    float splitAngleDeg_ = 10.0f;   // 分裂のV字の片側の角度（度）
+    float splitAngleDeg_ = 10.0f;   // 分裂の扇の片側の角度（度。2発のV字の片側で、隣との角度はこの2倍）
+    int32_t maxSplitCount_ = 16;    // 1体割るごとに出す分裂弾の数の上限
 
     // 調整値（当たり）
     float hitRadius_ = 0.15f;       // 弾の当たりの半径
@@ -158,7 +181,6 @@ private:
 
     // 定数
     static constexpr uint32_t kMaxShots = 512;      // 事前に確保する弾の数（満杯なら撃たない・分裂しない）
-    static constexpr uint32_t kSplitCount = 2;      // 1体割るごとに出す分裂弾の数
     static constexpr float kIcicleHalfHeight = 0.065f; // 倍率1のつららの高さの半分（モデルのyの範囲は-0.065〜+0.065）
     static constexpr float kGlowGap = 0.01f;        // 板をつららの下面からさらに下げる高さ（重なりのちらつき防止）
     inline static const char* kDebugName = "PlayerShot";
