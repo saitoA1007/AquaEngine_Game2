@@ -8,8 +8,9 @@
 
 ## 1. 常時表示(HUD)
 
-- 左上にHPアイコン(初期HPは3。最大HPは`Player`の`initialHp_`)。右上に「PHASE 4」の文字。フェーズの色はボーナスでもボスでも同じ。
-- 位置、大きさ、色は`DebugParameter`で調整できる。
+- 左上にHPアイコン(初期HPは3。最大HPは`Player`の`initialHp_`)。常時表示はこれだけ。
+  - 【2026-12-01に変更】右上の「PHASE 4」の文字はなくした。フェーズは内部の仕組みだけで、画面には出さない。
+- HPアイコンの位置、大きさ、色は`DebugParameter`で調整できる。
 
 ## 2. 被弾の表現
 
@@ -42,8 +43,8 @@
 
 | クラス | 役割 |
 | --- | --- |
-| `GameHud`(`IGameObject`) | HPアイコンとフェーズを描く。ゲームのクラスを知らず、`GameScene`から`HudInput`を受け取って表示する。`HpIconView`を所有する |
-| `HudInput`(構造体) | HP、最大HP、フェーズ |
+| `GameHud`(`IGameObject`) | HPアイコンを描く。ゲームのクラスを知らず、`GameScene`から`HudInput`を受け取って表示する。`HpIconView`を所有する |
+| `HudInput`(構造体) | HP、最大HP |
 | `HpIconView` | HPアイコンの並びと被弾の演出 |
 | `GameOverView`(`IGameObject`) | 「GAME OVER」と「Aで再開」、再開の入力 |
 | `ComboPopupView`(`IGameObject`) | 連鎖数の表示 |

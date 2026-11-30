@@ -81,6 +81,11 @@ void GameScene::Update() {
 
 	// 表示用の値を最後にまとめて渡す（オブジェクトの更新はシーンの更新より先に走るため、描画の直前に最新になる）
 	UpdateHud();
+
+#ifdef USE_IMGUI
+	// フェーズ表の編集画面に出す、今いる敵の数を渡す
+	phaseDirector_->SetActiveEnemyCount(enemyManager_->GetActiveEnemyCount());
+#endif
 }
 
 void GameScene::Draw() {
@@ -227,7 +232,7 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	playerShotManager_->SetHitCallback([this]() { padVibration_->PlayHit(); });
 
 	// 常時表示のUIと連鎖数
-	gameHud_ = gameObjectManager_->AddObject<GameHud>(fontManager_, gameCamera_->GetCamera(), hpHudModels_, whiteTextureHandle_);
+	gameHud_ = gameObjectManager_->AddObject<GameHud>(gameCamera_->GetCamera(), hpHudModels_, whiteTextureHandle_);
 	comboPopupView_ = gameObjectManager_->AddObject<ComboPopupView>(gameCamera_->GetCamera(), fontManager_, comboBurstTextureHandle_);
 
 
@@ -309,7 +314,6 @@ void GameScene::UpdateHud() {
 	HudInput input;
 	input.hp = player_->GetHp();
 	input.maxHp = player_->GetMaxHp();
-	input.phase = phaseDirector_->GetPhase();
 	gameHud_->SetInput(input);
 
 }

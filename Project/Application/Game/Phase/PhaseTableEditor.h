@@ -9,7 +9,8 @@
 
 /// <summary>
 /// フェーズ表を表示・編集・保存するImGui画面。USE_IMGUIのときだけ存在する。
-/// 編集は読み込み済みの表とは別の写しに対して行い、保存すると通知で現在の表へすぐ反映する。
+/// 全フェーズを1つの表で編集する。編集は読み込み済みの表とは別の写しに対して行い、
+/// Apply、Save、Reloadのときに通知で現在の表へ反映する。
 /// </summary>
 class PhaseTableEditor {
 public:
@@ -21,10 +22,10 @@ public:
     PhaseTableEditor(const std::string& filePath, const std::vector<EnemyDefinition>& definitions);
 
     /// <summary>
-    /// 保存に成功したときに呼ぶ関数を設定する。
+    /// 表を現在のゲームへ反映するときに呼ぶ関数を設定する。Apply、Save、Reloadが成功すると呼ぶ。
     /// </summary>
-    /// <param name="callback">保存した表を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
-    void SetSavedCallback(const std::function<void(const PhaseTable&)>& callback) { savedCallback_ = callback; }
+    /// <param name="callback">反映する表を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetApplyCallback(const std::function<void(const PhaseTable&)>& callback) { applyCallback_ = callback; }
 
     /// <summary>
     /// 指定したフェーズへ飛ぶボタンを押したときに呼ぶ関数を設定する。
@@ -33,36 +34,79 @@ public:
     void SetJumpCallback(const std::function<void(int32_t)>& callback) { jumpCallback_ = callback; }
 
     /// <summary>
-    /// 編集画面を描画する。現在の状態の表示、フェーズの選択と編集、保存、飛び先の指定ができる。
+    /// 編集画面を描画する。現在の状態と目安の数字の表示、全フェーズの編集、反映、保存、読み直し、飛び先の指定ができる。
     /// </summary>
     /// <param name="exp">現在のフェーズで溜めた経験値</param>
     /// <param name="phase">現在のフェーズ</param>
-    void Draw(int32_t exp, int32_t phase);
+    /// <param name="activeEnemyCount">今いる敵の数</param>
+    void Draw(int32_t exp, int32_t phase, int32_t activeEnemyCount);
 
 private:
     /// <summary>
-    /// 選んだ1行分の項目を編集する。
+    /// 現在のフェーズと経験値、今いる敵の数、ボスまでの経験値の合計を表示する。
     /// </summary>
-    /// <param name="row">編集する行</param>
-    void DrawRow(PhaseRow& row);
+    void DrawSummary(int32_t exp, int32_t phase, int32_t activeEnemyCount) const;
 
     /// <summary>
-    /// 検証して保存し、成功したら通知する。結果をmessage_へ入れる。
+    /// Apply、Save、Reloadのボタンと、結果の文を表示する。
+    /// </summary>
+    void DrawButtons();
+
+    /// <summary>
+    /// 全フェーズを1つの表で表示して編集する。
+    /// </summary>
+    /// <param name="currentPhase">目立たせる現在のフェーズ</param>
+    void DrawTable(int32_t currentPhase);
+
+    /// <summary>
+    /// 表の列と見出しの行を作る。
+    /// </summary>
+    void SetUpColumns() const;
+
+    /// <summary>
+    /// 表の1行を表示して編集する。
+    /// </summary>
+    /// <param name="phase">行のフェーズ番号（1から）</param>
+    /// <param name="isCurrent">現在のフェーズの行か</param>
+    void DrawRow(int32_t phase, bool isCurrent);
+
+    /// <summary>
+    /// フェーズの種類を選ぶ。
+    /// </summary>
+    /// <param name="type">編集する種類</param>
+    void DrawTypeCombo(PhaseType& type) const;
+
+    /// <summary>
+    /// ボスの行より前のexpToNextを合計する（編集中の写し）。
+    /// </summary>
+    int32_t SumExpToBoss() const;
+
+    /// <summary>
+    /// 検証して、保存せずに反映する。結果をmessage_へ入れる。
+    /// </summary>
+    void Apply();
+
+    /// <summary>
+    /// 検証して保存し、反映する。結果をmessage_へ入れる。
     /// </summary>
     void Save();
 
     /// <summary>
-    /// ファイルから読み直す。結果をmessage_へ入れる。
+    /// ファイルから読み直して反映する。結果をmessage_へ入れる。
     /// </summary>
     void Reload();
+
+    /// <summary>
+    /// 編集中の写しを通知先へ渡す。
+    /// </summary>
+    void NotifyApply() const;
 
 private:
     std::string filePath_;                          // 保存先
     std::vector<EnemyDefinition> definitions_;      // 敵一覧の写し
     PhaseTable editing_;                            // 編集中の写し
-    int32_t selectedPhase_ = 1;                     // 編集中のフェーズ番号（1から）
     std::string message_;                           // 画面に出す結果の文
-    std::function<void(const PhaseTable&)> savedCallback_; // 保存の通知先
+    std::function<void(const PhaseTable&)> applyCallback_; // 反映の通知先
     std::function<void(int32_t)> jumpCallback_;     // フェーズ移動の通知先
 };
 #endif

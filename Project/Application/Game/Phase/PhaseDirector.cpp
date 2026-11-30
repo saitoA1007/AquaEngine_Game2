@@ -10,9 +10,9 @@ PhaseDirector::PhaseDirector(const std::vector<EnemyDefinition>& definitions) {
 #ifdef USE_IMGUI
     editor_ = std::make_unique<PhaseTableEditor>(PhaseTableIO::kPhaseTablePath, definitions);
 
-    // 保存されたら、今のフェーズにすぐ反映する
-    editor_->SetSavedCallback([this](const PhaseTable& saved) {
-        table_ = saved;
+    // 編集画面で反映（Apply、Save、Reload）されたら、今のフェーズにすぐ反映する
+    editor_->SetApplyCallback([this](const PhaseTable& applied) {
+        table_ = applied;
         if (ruleChangedCallback_) {
             ruleChangedCallback_();
         }
@@ -23,7 +23,7 @@ PhaseDirector::PhaseDirector(const std::vector<EnemyDefinition>& definitions) {
 
 void PhaseDirector::DebugUpdate() {
 #ifdef USE_IMGUI
-    editor_->Draw(exp_, GetPhase());
+    editor_->Draw(exp_, GetPhase(), activeEnemyCount_);
 #endif
 }
 

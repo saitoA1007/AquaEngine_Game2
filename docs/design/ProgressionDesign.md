@@ -70,16 +70,16 @@
     - 間隔が正の値であること
 - 検証に失敗したら、敵一覧と同じく例外を出す。敵一覧にあっても重みに書いていない種類は、重み0として扱う。Release構成では読み込みだけ。
 - 初期の中身は仮。間隔1.0秒、1回3体(元の保存値)をもとにし、敵`chase`と`fast`の重みを置く。ボーナスは1回に出す数と最大数を大きめにする。`expToNext`は1プレイ5〜8分を目安に仮で置く。数値は人間が調整する。
-- 編集画面で行うこと:
-    - フェーズの選択と、各値の編集
-    - 重みの編集。敵一覧の全種類を並べる
-    - 保存。保存すると、今のフェーズの出現ルールにすぐ反映する
+- 編集画面で行うこと(2026-12-01に変更):
+    - 全10行を1つの表で編集する。重みは敵一覧の全種類を列に並べる。今のフェーズの行は背景色で目立たせる
+    - `Apply`(検証して、保存せずに今のゲームへ反映)、`Save`(検証して保存し、反映)、`Reload`(読み直して反映)。`Apply`した値は、保存しなければシーンをやり直すとJSONの値に戻る
+    - 目安の数字: 各行の毎秒の数(`spawnPerInterval`÷`spawnInterval`)、今いる敵の数(`GameScene`が`PhaseDirector`へ毎フレーム渡す)、ボスまでの経験値の合計(編集中の値で計算)
     - 現在のフェーズと経験値の表示
-    - 指定したフェーズへ飛ぶボタン(デバッグ用)
+    - 行ごとの、そのフェーズへ飛ぶボタン(デバッグ用。反映済みの表の行へ移る)
 
 ## 7. C3との境界
 
-- C3の受け持ち: ゲームオーバーの条件、経験値玉(`ExpOrbManager`)、HPやフェーズの常時表示(HUD)、`EnemyDefeatInfo.chainId`。
+- C3の受け持ち: ゲームオーバーの条件、経験値玉(`ExpOrbManager`)、HPやフェーズの常時表示(HUD。フェーズの表示は2026-12-01になくした)、`EnemyDefeatInfo.chainId`。
 - 先に実装した側が作るもの: `Player::SetInputEnabled(bool)`、`GameScene::UpdateTimeScale()`、`EnemyDefeatInfo::exp`。
 - 経験値は、`GameScene`が撃破の通知から`AddExp`を呼ぶ。C3が経験値玉を入れたら、玉が届いたときに`AddExp`を呼ぶ形へ変える。
 - C3が読む関数の名前と形は変えない: `int32_t GetPhase() const`、`float GetExpRatio() const`、`bool IsBonusPhase() const`、`bool IsBossPhase() const`、`void AddExp(int32_t amount)`。(`GetLevel`は強化とともになくした。)

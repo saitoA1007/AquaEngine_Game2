@@ -75,8 +75,16 @@ public:
     /// <param name="callback">ボス開始を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
     void SetBossStartCallback(const std::function<void()>& callback) { bossStartCallback_ = callback; }
 
+#ifdef USE_IMGUI
     /// <summary>
-    /// 現在のフェーズの出現ルールが変わったとき（編集画面の保存、デバッグの飛び先）に呼ぶ関数を設定する。
+    /// 編集画面に出す、今いる敵の数を設定する。毎フレーム、GameSceneが呼ぶ。
+    /// </summary>
+    /// <param name="count">使用中の敵の数</param>
+    void SetActiveEnemyCount(int32_t count) { activeEnemyCount_ = count; }
+#endif
+
+    /// <summary>
+    /// 現在のフェーズの出現ルールが変わったとき（編集画面の反映、デバッグの飛び先）に呼ぶ関数を設定する。
     /// 経験値でフェーズが進んだときにも呼ぶ（1回のAddExpで複数進んでも1回だけ）。
     /// </summary>
     /// <param name="callback">変更を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
@@ -90,7 +98,7 @@ private:
 
 private:
     // 状態
-    PhaseTable table_;                  // 読み込んだフェーズ表（編集画面で保存されると差し替わる）
+    PhaseTable table_;                  // 読み込んだフェーズ表（編集画面で反映すると差し替わる）
     int32_t phase_ = 1;                 // 現在のフェーズ（1から）
     int32_t exp_ = 0;                   // 現在のフェーズで溜めた経験値
 
@@ -101,5 +109,6 @@ private:
 #ifdef USE_IMGUI
     // フェーズ表の編集画面
     std::unique_ptr<PhaseTableEditor> editor_;
+    int32_t activeEnemyCount_ = 0;      // 編集画面に出す今いる敵の数
 #endif
 };

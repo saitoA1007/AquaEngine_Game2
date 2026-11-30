@@ -92,6 +92,11 @@ public:
     const std::vector<EnemyDefinition>& GetDefinitions() const { return definitions_; }
 
     /// <summary>
+    /// 使用中の敵の総数を取得する。フェーズ表の編集画面の目安に使う。
+    /// </summary>
+    int32_t GetActiveEnemyCount() const { return CountActiveEnemies(); }
+
+    /// <summary>
     /// 円の範囲と重なる使用中の敵を集める。前フレームのグリッドを使い、位置は現在のものを判定する。
     /// </summary>
     /// <param name="center">円の中心（XZを使う）</param>

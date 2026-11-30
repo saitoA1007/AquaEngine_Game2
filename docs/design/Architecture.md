@@ -20,8 +20,8 @@
 | `IceShardManager` | 氷塊のドロップ、回収、連鎖の発射 |
 | `PhaseDirector` | 経験値、フェーズ、フェーズ表。経験値が必要量を超えるとその場でフェーズを進める。`IGameObject`で毎フレームの処理は持たない。ボス開始の通知を出す。`PlayerStats`は知らない |
 | `PhaseTable` / `PhaseTableIO` / `PhaseTableEditor` | フェーズ表の構造体、JSONの読み書きと検証、ImGuiの編集画面(`USE_IMGUI`のみ) |
-| `GameHud` | 常時表示のUI(HPアイコン、フェーズ)。`IGameObject`。ゲームのクラスを知らず、`GameScene`から`HudInput`を受け取って表示する。`HpHudView`を所有する。止まらない時間で動く |
-| `HudInput` | `GameHud`へ渡す表示用の値(HP、最大HP、フェーズ)の構造体 |
+| `GameHud` | 常時表示のUI(HPアイコン。フェーズは表示しない)。`IGameObject`。ゲームのクラスを知らず、`GameScene`から`HudInput`を受け取って表示する。`HpHudView`を所有する。止まらない時間で動く |
+| `HudInput` | `GameHud`へ渡す表示用の値(HP、最大HP)の構造体 |
 | `HpHudView` / `HpHudModels` | 3DのHPアイコン(六角形の枠と回る核)と被弾の演出(核が砕けて欠片が枠に積もる)。画面に固定するため`Camera`を読む。枠と核は`SubmitInstancing`、欠片は破片モデルとアイコンごとの`FractureInstance`で描く。`GameHud`が所有する([HUD_HpIcon3D.md](HUD_HpIcon3D.md)) |
 | `HpShardPile` | アイコン1つ分の欠片の2Dの物理。`HpHudView`が所有する |
 | `GameOverView` | ゲームの終わりの表示。見出し(「GAME OVER」か「CLEAR」。`GameEndType`)と、「やり直す」「タイトルへ」の選択。上下(`MenuUp`/`MenuDown`。スティックは中で倒した瞬間を判定)と決定(`Decide`)を受け、選ばれた行き先(`GameEndChoice`)を返す。`IGameObject`。止まらない時間で動く |
@@ -83,7 +83,7 @@
 
 - データはJSONで持ち、`JsonSerializer`で読み書きする。
 - 敵一覧の保存先は`Resources/Json/EnemyData/`。フェーズ表の保存先は`Resources/Json/PhaseData/PhaseTable.json`。`Resources/Json/GameData/`は`GameParamEditor`が読むので使わない。
-- フェーズ表は10行(5行目と9行目がボーナス、10行目がボス)。フェーズごとに、次のフェーズまでの経験値、スポーンの間隔、1回に出す数、フェーズ全体の最大数、敵のIDごとの重みを持つ。敵一覧のIDが重みに存在するかを読み込み時に検証し、失敗したら例外を出す。編集画面で保存すると、今のフェーズの出現ルールにすぐ反映する。
+- フェーズ表は10行(5行目と9行目がボーナス、10行目がボス)。フェーズごとに、次のフェーズまでの経験値、スポーンの間隔、1回に出す数、フェーズ全体の最大数、敵のIDごとの重みを持つ。敵一覧のIDが重みに存在するかを読み込み時に検証し、失敗したら例外を出す。編集画面でApply、Save、Reloadすると、今のフェーズの出現ルールにすぐ反映する。
 - `USE_IMGUI`の中で、一覧の表示、行の追加と削除、保存ができる画面をアプリ側に作る。エンジンの変更はしない。
 - Release構成では読み込みだけが動く。
 - プレイヤーなどの単一の値は`DebugParameter`で調整する。
@@ -133,7 +133,7 @@
 
 ## 6.5 HUDとゲームオーバー
 
-- `GameScene::Update`の最後(`UpdateHud`)で、`Player`と`PhaseDirector`の値から`HudInput`を作って`GameHud`へ渡す。オブジェクトの更新はシーンの更新より先に走るが、`GameHud`は描画の直前に値を反映するため遅れない。`GameHud`、`ComboPopupView`は`Player`、`EnemyManager`、`PhaseDirector`を知らない。`ComboPopupView`は座標の変換のために`Camera`を読むだけ。
+- `GameScene::Update`の最後(`UpdateHud`)で、`Player`の値から`HudInput`を作って`GameHud`へ渡す。オブジェクトの更新はシーンの更新より先に走るが、`GameHud`は描画の直前に値を反映するため遅れない。`GameHud`、`ComboPopupView`は`Player`、`EnemyManager`、`PhaseDirector`を知らない。`ComboPopupView`は座標の変換のために`Camera`を読むだけ。
 - 被弾: `Player::TakeDamage`が実際に減ったかを返し、`GameScene::StepEnemies`が`GameHud::PlayDamage()`と`PadVibration::PlayDamage()`を呼ぶ。無敵時間中の点滅は`Player::Draw`で描画を飛ばす。
 - ゲームの終わり(C5): `GameScene::CheckGameEnd`が終わりを判定する(HPが0でゲームオーバー、F8でクリア。F8は`USE_IMGUI`のみで、ボスまでの仮)。終わりの条件はこの関数の1か所に置く。判定のあとは`GameScene::EndGame(GameEndType)`で共通に、`isGameEnded_`をtrueにし、`Player::SetInputEnabled(false)`、`PadVibration::Stop()`、`GameOverView::Open(終わり方)`を行う。`GameOverView`が行き先(`GameEndChoice`)を返すと、`GameScene::UpdateGameEnd`が`nextSceneName_`(やり直す=`"Game"`、タイトルへ=`"Title"`)を決めて`isFinished_`をtrueにする。`NextSceneName()`は`nextSceneName_`を返し、フェードのあと次のシーンが作られる。シーンをまたいで持つデータはない([C5_SceneFlow.md](C5_SceneFlow.md))。
 - 詳細は[C3_HUD.md](C3_HUD.md)。
