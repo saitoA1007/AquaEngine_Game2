@@ -40,7 +40,7 @@ void GameScene::Initialize() {
 	SetUpEnvironment();
 
 	// ゲームオブジェクトを生成する
-	CreateGameObjects(sphereModel_);
+	CreateGameObjects(icicleShotModel_);
 
 	// 前回のリセット時にゲームオーバーで止まっていても、タイムスケールを1へ戻す
 	UpdateTimeScale();
@@ -89,7 +89,7 @@ void GameScene::Draw() {
 
 void GameScene::LoadAssets() {
 	// モデルを取得する
-	sphereModel_ = modelManager_->GetNameByModel("sphere.obj");
+	icicleShotModel_ = modelManager_->GetNameByModel(kIcicleShotModelName);
 	planeXZModel_ = modelManager_->GetNameByModel("planeXZ.obj");
 	shellShardModel_ = modelManager_->GetNameByModel(kShellShardModelName);
 
@@ -147,7 +147,7 @@ void GameScene::LoadAssets() {
 
 	// 取得できなかったモデルがないか確認する
 	assert(fieldDiscModel_ != nullptr);
-	assert(sphereModel_ != nullptr);
+	assert(icicleShotModel_ != nullptr);
 	assert(planeXZModel_ != nullptr);
 	assert(shellShardModel_ != nullptr);
 	assert(hpHudModels_.frame != nullptr);
@@ -192,7 +192,7 @@ void GameScene::SetUpEnvironment() {
 	UpdateLight();
 }
 
-void GameScene::CreateGameObjects(Model* sphereModel) {
+void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// フィールド
 	field_ = gameObjectManager_->AddObject<Field>(fieldDiscModel_, rockModels_, iceCrackAlbedoTextureHandle_, iceCrackNormalTextureHandle_);
 
@@ -208,8 +208,8 @@ void GameScene::CreateGameObjects(Model* sphereModel) {
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）
 	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, shatterEffect_);
 
-	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す
-	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(sphereModel, whiteTextureHandle_, enemyManager_);
+	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う
+	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_);
 	player_->SetShotCallback([this](const Vector3& position, const Vector2& direction) { playerShotManager_->Fire(position, direction); });
 
 	// 経験値とフェーズ（敵一覧を読んだ後に作る）。フェーズの出現ルールの変更を敵へ渡す

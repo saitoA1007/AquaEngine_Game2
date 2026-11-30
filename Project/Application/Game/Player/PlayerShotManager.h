@@ -27,10 +27,12 @@ public:
     /// <summary>
     /// 弾を事前に確保し、見た目のインスタンス領域を作り、調整値を登録する。モデルか敵の管理がなければ例外を投げる。
     /// </summary>
-    /// <param name="sphereModel">弾の仮の見た目に使う球のモデル（sphere.obj）。管理クラスが所有する。</param>
-    /// <param name="whiteTextureHandle">弾を1色で描くための白いテクスチャ</param>
+    /// <param name="icicleModel">弾の見た目に使うつららのモデル（icicleShot.gltf）。管理クラスが所有する。</param>
+    /// <param name="whiteTextureHandle">つららを1色で描くための白いテクスチャ</param>
+    /// <param name="glowPlateModel">光のにじみに使うXZ平面の板のモデル（planeXZ.obj）。管理クラスが所有する。</param>
+    /// <param name="glowTextureHandle">光のにじみの丸い絵のテクスチャ（circle.png）</param>
     /// <param name="enemyManager">当たりを調べる先。GameObjectManagerが所有し、シーン終了まで有効。</param>
-    PlayerShotManager(GameEngine::Model* sphereModel, uint32_t whiteTextureHandle, EnemyManager* enemyManager);
+    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager);
     ~PlayerShotManager() override = default;
 
     /// <summary>
@@ -39,7 +41,7 @@ public:
     void Update() override;
 
     /// <summary>
-    /// 飛んでいる弾を描画キューへ登録する。
+    /// 飛んでいる弾を、つららのモデルと、その下に敷く加算の光の板で描画キューへ登録する。
     /// </summary>
     void Draw() override;
 
@@ -123,6 +125,18 @@ private:
     /// <param name="angle">回す角度（ラジアン）</param>
     static Vector2 Rotate(const Vector2& direction, float angle);
 
+    /// <summary>
+    /// 飛んでいる弾のつららの行列と色を詰める。
+    /// </summary>
+    /// <returns>詰めた弾の数</returns>
+    uint32_t BuildIcicleInstances();
+
+    /// <summary>
+    /// 飛んでいる弾の光の板の行列と色を詰める。板は進む向きに長く伸ばし、つららの下へ置く。
+    /// </summary>
+    /// <returns>詰めた板の数</returns>
+    uint32_t BuildGlowInstances();
+
 private:
     // 調整値（自機の弾と分裂弾の飛び方）
     float shotSpeed_ = 12.0f;       // 自機の弾の速さ（ワールド単位/秒）
@@ -134,14 +148,21 @@ private:
     // 調整値（当たり）
     float hitRadius_ = 0.15f;       // 弾の当たりの半径
 
-    // 調整値（段階1の仮の見た目。進む向きに伸ばした球）
-    Vector3 size_ = { 0.1f, 0.1f, 0.4f };           // 横・高さ・長さ
-    Vector4 color_ = { 0.6f, 0.9f, 1.0f, 1.0f };    // 色（水色系）
+    // 調整値（つらら）
+    float scale_ = 1.0f;                            // つららのモデルに掛ける倍率（1で長さ0.5）
+    Vector4 color_ = { 0.85f, 0.95f, 1.0f, 1.0f };  // つららの色（白に近い水色）
+
+    // 調整値（光のにじみ）
+    Vector2 glowSize_ = { 0.35f, 0.9f };            // 板の幅・長さ（ワールド単位。長さを進む向きに合わせる）
+    Vector4 glowColor_ = { 0.3f, 0.7f, 1.0f, 0.6f };// 板の色（濃い水色を薄く加算する）
 
     // 定数
     static constexpr uint32_t kMaxShots = 512;      // 事前に確保する弾の数（満杯なら撃たない・分裂しない）
     static constexpr uint32_t kSplitCount = 2;      // 1体割るごとに出す分裂弾の数
+    static constexpr float kIcicleHalfHeight = 0.065f; // 倍率1のつららの高さの半分（モデルのyの範囲は-0.065〜+0.065）
+    static constexpr float kGlowGap = 0.01f;        // 板をつららの下面からさらに下げる高さ（重なりのちらつき防止）
     inline static const char* kDebugName = "PlayerShot";
+    inline static const char* kAddPassName = "WBOITAccumulatePass"; // 加算の板を描くパス（敵の弾と同じ）
 
     // 状態
     std::vector<Shot> shots_;
@@ -151,13 +172,15 @@ private:
     std::vector<EnemyTarget> targets_;              // 当たりの検索結果（使い回す）
 
     // 参照（所有しない）
-    GameEngine::Model* model_ = nullptr;
+    GameEngine::Model* model_ = nullptr;            // つららのモデル
+    GameEngine::Model* glowPlateModel_ = nullptr;   // 光のにじみの板のモデル
     EnemyManager* enemyManager_ = nullptr;
     std::function<void()> hitCallback_;             // 命中の通知先（GameSceneが設定する）
 
     // 描画
     GameEngine::Material material_;                 // 全弾共通の白い材質（色はインスタンスごとに持つ）
-    GameEngine::WorldTransforms transforms_;
+    GameEngine::WorldTransforms transforms_;        // つららのインスタンス
+    GameEngine::WorldTransforms glowTransforms_;    // 光の板のインスタンス
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

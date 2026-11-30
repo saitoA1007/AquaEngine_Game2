@@ -67,8 +67,8 @@ private: // アセット
 	// 管理クラスが所有するモデルへの非所有ポインタ。LoadAssetsで取得する
 	GameEngine::Model* fieldDiscModel_ = nullptr; // フィールドの床（円盤）
 	std::array<GameEngine::Model*, Field::kRockKinds> rockModels_ = {}; // 境目の氷の塊（iceRockA〜C）
-	GameEngine::Model* sphereModel_ = nullptr;   // 自機の弾の仮の見た目
-	GameEngine::Model* planeXZModel_ = nullptr;  // フィールドの外の見た目に使うXZ平面の板
+	GameEngine::Model* icicleShotModel_ = nullptr; // 自機の弾のつらら
+	GameEngine::Model* planeXZModel_ = nullptr;  // フィールドの外の見た目と自機の弾の光に使うXZ平面の板
 	GameEngine::Model* shellShardModel_ = nullptr;  // 氷の殻の破片（球の殻を12個に割ったモデル）
 	std::array<GameEngine::Model*, FieldScenery::kCrystalKinds> crystalModels_ = {}; // 氷の結晶（iceCrystalA〜D）
 
@@ -121,6 +121,8 @@ private: // 定数
 
 	// 破片モデルの名前（拡張子つき。モデルはファイル名で取得する）
 	inline static const char* kShellShardModelName = "IceShellShard12.gltf";
+	// 自機の弾のつららのモデルの名前（Resources/Models/IcicleShot）
+	inline static const char* kIcicleShotModelName = "icicleShot.gltf";
 	// フィールドの床の円盤（半径1。Fieldが半径を掛ける）と、雪とひび割れの氷の画像の名前（拡張子つき）
 	inline static const char* kFieldDiscModelName = "fieldDisc.gltf";
 	inline static const char* kSnowAlbedoName = "fieldSnowAlbedo.png";
@@ -171,8 +173,8 @@ private:
 	/// <summary>
 	/// ゲームオブジェクトを生成する。更新・描画・削除はGameObjectManagerへ任せる。
 	/// </summary>
-	/// <param name="sphereModel">自機の弾に使うモデル</param>
-	void CreateGameObjects(GameEngine::Model* sphereModel);
+	/// <param name="icicleShotModel">自機の弾に使うつららのモデル</param>
+	void CreateGameObjects(GameEngine::Model* icicleShotModel);
 
 	/// <summary>
 	/// プレイヤーの情報を敵へ渡して更新し、結果（被弾と押し戻し）をプレイヤーへ反映する。

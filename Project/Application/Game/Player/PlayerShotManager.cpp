@@ -7,9 +7,9 @@
 #include <stdexcept>
 using namespace GameEngine;
 
-PlayerShotManager::PlayerShotManager(Model* sphereModel, uint32_t whiteTextureHandle, EnemyManager* enemyManager)
-    : model_(sphereModel), enemyManager_(enemyManager) {
-    if (model_ == nullptr || enemyManager_ == nullptr) {
+PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager)
+    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager) {
+    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr) {
         throw std::runtime_error("PlayerShotManager: model or enemy manager is null");
     }
 
@@ -23,6 +23,12 @@ PlayerShotManager::PlayerShotManager(Model* sphereModel, uint32_t whiteTextureHa
     transforms_.Initialize(kMaxShots, identity);
     for (WorldTransforms::TransformData& data : transforms_.transformDatas_) {
         data.textureHandle = whiteTextureHandle;
+    }
+
+    // 光の板は1発に1枚。丸い絵も全て同じなので、ここで1度だけ入れておく
+    glowTransforms_.Initialize(kMaxShots, identity);
+    for (WorldTransforms::TransformData& data : glowTransforms_.transformDatas_) {
+        data.textureHandle = glowTextureHandle;
     }
 
     RegisterDebugParameters();
@@ -47,8 +53,10 @@ void PlayerShotManager::RegisterDebugParameters() {
     debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
 
     // 見た目
-    debugParam_->Register("size", size_, 0, kViewGroup);
+    debugParam_->Register("scale", scale_, 0, kViewGroup);
     debugParam_->Register("color", color_, 1, kViewGroup);
+    debugParam_->Register("glowSize", glowSize_, 2, kViewGroup);
+    debugParam_->Register("glowColor", glowColor_, 3, kViewGroup);
 
     debugParam_->Apply();
 }
@@ -193,9 +201,8 @@ void PlayerShotManager::SpawnSplits() {
     }
 }
 
-void PlayerShotManager::Draw() {
-    // 球のモデルは半径1なので、指定の大きさの半分を掛ける
-    Vector3 scale = { size_.x * 0.5f, size_.y * 0.5f, size_.z * 0.5f };
+uint32_t PlayerShotManager::BuildIcicleInstances() {
+    Vector3 scale = { scale_, scale_, scale_ };
 
     uint32_t count = 0;
     for (const Shot& shot : shots_) {
@@ -203,7 +210,7 @@ void PlayerShotManager::Draw() {
             continue;
         }
 
-        // 長い軸（+Z）が進む向きへ向くように、Y軸まわりにだけ回す。+ZはY軸まわりの回転θで(sinθ, cosθ)へ向く
+        // つららの先端（+Z）が進む向きへ向くように、Y軸まわりにだけ回す。+ZはY軸まわりの回転θで(sinθ, cosθ)へ向く
         float yaw = std::atan2(shot.direction.x, shot.direction.y);
         Vector3 position = { shot.position.x, kShotHeight, shot.position.z };
 
@@ -212,10 +219,44 @@ void PlayerShotManager::Draw() {
         data.color = color_;
         ++count;
     }
+    return count;
+}
+
+uint32_t PlayerShotManager::BuildGlowInstances() {
+    // 板のモデルは半径1のXZ平面なので、幅（X）と長さ（Z）の半分を掛ける
+    Vector3 scale = { glowSize_.x * 0.5f, 1.0f, glowSize_.y * 0.5f };
+
+    // つららの下面よりさらに少し下に敷き、同じ高さで重なってちらつかないようにする
+    float height = kShotHeight - (kIcicleHalfHeight * scale_ + kGlowGap);
+
+    uint32_t count = 0;
+    for (const Shot& shot : shots_) {
+        if (!shot.isActive) {
+            continue;
+        }
+
+        // 長さの軸（+Z）を、つららと同じく進む向きへ回す
+        float yaw = std::atan2(shot.direction.x, shot.direction.y);
+        Vector3 position = { shot.position.x, height, shot.position.z };
+
+        WorldTransforms::TransformData& data = glowTransforms_.transformDatas_[count];
+        data.worldMatrix = Matrix4x4::MakeScaleMatrix(scale) * Matrix4x4::MakeRotateYMatrix(yaw) * Matrix4x4::MakeTranslateMatrix(position);
+        data.color = glowColor_;
+        ++count;
+    }
+    return count;
+}
+
+void PlayerShotManager::Draw() {
+    uint32_t icicleCount = BuildIcicleInstances();
 
     // 飛んでいる弾がなければ登録しない
-    if (count == 0) {
+    if (icicleCount == 0) {
         return;
     }
-    renderQueue_->SubmitInstancing(model_, count, transforms_, 1.0f, BlendMode::kBlendModeNormal, &material_.GetMaterialBuffer());
+    renderQueue_->SubmitInstancing(model_, icicleCount, transforms_, 1.0f, BlendMode::kBlendModeNormal, &material_.GetMaterialBuffer());
+
+    // 光の板は敵の弾のにじみと同じく、加算のパスで描く
+    uint32_t glowCount = BuildGlowInstances();
+    renderQueue_->SubmitInstancing(glowPlateModel_, glowCount, glowTransforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
 }
