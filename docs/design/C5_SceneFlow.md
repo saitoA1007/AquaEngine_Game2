@@ -20,7 +20,7 @@
 
 ## 3. ゲームの終わり方
 
-- `GameScene::CheckGameEnd`(旧`CheckGameOver`): HPが0 → ゲームオーバー、デバッグキーF8(`USE_IMGUI`の構成だけ登録・判定)→ クリア。ボス(C4)がまだないための仮のクリア。**ルールで変わる終わりの条件は、この関数だけに置く。**
+- `GameScene::CheckGameEnd`(旧`CheckGameOver`): HPが0 → ゲームオーバー。次に、ボスのフェーズに入っている(`PhaseDirector::IsBossPhase`)→ クリア(ボス(C4)がまだないための仮。[C5b](#c5b-仮のクリア条件))。デバッグキーF8(`USE_IMGUI`の構成だけ登録・判定)でもクリア。**ルールで変わる終わりの条件は、この関数だけに置く。**
 - 終わったあとの処理は`GameScene::EndGame(GameEndType)`で共通: `isGameEnded_`を立てる(旧`isGameOver_`)、`Player::SetInputEnabled(false)`、`PadVibration::Stop()`、`GameOverView::Open(終わり方)`。`IsGameStopped()`は`isGameEnded_`を見る。
 - 終わり方は`GameOverView.h`の`GameEndType { kGameOver, kClear }`。
 - `GameOverView::Open(終わり方)`で見出しを「GAME OVER」(赤)か「CLEAR」(水色)に切り替える。待ち時間(`retryWaitTime`、既定1秒)のあとに「やり直す」と「タイトルへ」を縦に並べる。最初は「やり直す」が選ばれている。選んでいる項目と選んでいない項目は色で区別する(`selectedColor`、`unselectedColor`)。上端と下端では止まる。
@@ -53,3 +53,18 @@
 ## 6. 確認が必要なこと(人間の操作確認)
 
 - 氷霧のチャージは`IceMistCharge`(Space、AのPush)。タイトルや選択でAを押したまま次のシーンに入ると、`Player`が入力を受けているため、チャージから氷霧が出る可能性がある。直す仕組みは足していない。起こるかどうかは実機で確認する。
+    - 2026-12-01追記: 氷霧はなくなり、今は撃つ入力が左クリック(`ShootMouse`)とR2(`ShootPad`)で、決定(Space、A)とは別の入力になった([G2_SplitShot.md](G2_SplitShot.md))。実機では未確認。
+
+## C5b 仮のクリア条件
+
+確定日: 2026-12-01(人間の言葉は「確定」)。タイトルからクリアまで一連を遊べるようにするための、ボス(C4)ができるまでの仮。
+
+1. クリアの条件: ボスのフェーズ(`PhaseTable.json`の最後の行、typeが`Boss`。今は10フェーズ目)に入ったらクリア。
+    - `GameScene::CheckGameEnd`で、HPが0の判定の後に`PhaseDirector::IsBossPhase`を見て`EndGame(GameEndType::kClear)`を呼ぶ。`SetBossStartCallback`は使わず、終わりの条件はこの関数1か所に保つ。ボスができたら、この判定を「ボス撃破」に差し替える。
+    - 2つ以上のフェーズ分の経験値が一度に入ってボスのフェーズに届いたときも、その場でクリアになる。
+    - フェーズの編集画面(`USE_IMGUI`)でボスのフェーズへ飛んだときも、同じ判定でクリアになる。
+2. 目標の見せ方: 何も足さない(フェーズ表示はF1で消える。まず遊んで確かめる)。
+3. 結果・スコア: 出さない(C5のまま)。
+4. タイトルの案内と終わりの表示の操作: 今回は放置(変えない)。「操作方法を常にUIで出したい」は後の改善とし、今回は作らない。
+5. 画面(`TitleView`、`GameOverView`)は全部残す。見た目の作り直しとC7(シーン遷移)は別の段階。
+6. F8の`DebugClear`は残す(`USE_IMGUI`はDebugとDevelopmentだけで、Releaseにはない)。

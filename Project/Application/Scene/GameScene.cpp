@@ -267,8 +267,14 @@ void GameScene::CheckGameEnd() {
 		return;
 	}
 
+	// 仮のクリア。ボスのフェーズに入ったらクリアにする。ボスができたら、この判定を「ボス撃破」に差し替える
+	if (phaseDirector_->IsBossPhase()) {
+		EndGame(GameEndType::kClear);
+		return;
+	}
+
 #ifdef USE_IMGUI
-	// 仮のクリア（ボスができるまで）。デバッグキーで入る
+	// デバッグキーでもクリアにする
 	if (inputCommand_->IsCommandActive("DebugClear")) {
 		EndGame(GameEndType::kClear);
 	}
