@@ -12,6 +12,7 @@
 #include "Application/Game/Field/FieldScenery.h"
 #include "Application/Game/Enemy/EnemyManager.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
+#include "Application/Game/Item/ItemManager.h"
 #include "Application/Game/Player/PlayerShotManager.h"
 #include "Application/Game/Player/PadVibration.h"
 #include "Application/Game/Phase/PhaseDirector.h"
@@ -102,6 +103,7 @@ private: // ゲームの状態
 	Field* field_ = nullptr;
 	EnemyManager* enemyManager_ = nullptr;
 	PlayerShotManager* playerShotManager_ = nullptr;
+	ItemManager* itemManager_ = nullptr;
 	PhaseDirector* phaseDirector_ = nullptr;
 	GameHud* gameHud_ = nullptr;
 	ComboPopupView* comboPopupView_ = nullptr;

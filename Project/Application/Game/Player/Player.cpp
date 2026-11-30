@@ -32,6 +32,12 @@ void Player::RegisterDebugParameters() {
     debugParam_->Register("shotCount", shotCount_, 1, kShotGroup);
     debugParam_->Register("spreadAngleDeg", shotSpreadAngleDeg_, 2, kShotGroup);
 
+    // アイテムの上限と効き目
+    const std::string kItemGroup = "Item";
+    debugParam_->Register("maxShotCount", maxShotCount_, 0, kItemGroup);
+    debugParam_->Register("cooldownStep", cooldownStep_, 1, kItemGroup);
+    debugParam_->Register("minCooldownTime", minCooldownTime_, 2, kItemGroup);
+
     // 照準
     const std::string kAimGroup = "Aim";
     debugParam_->Register("padAimDistance", padAimDistance_, 0, kAimGroup);
@@ -54,6 +60,40 @@ void Player::SetInputEnabled(bool isEnabled) {
 }
 
 void Player::Initialize() {
+}
+
+void Player::AddShotCountItem() {
+    if (IsShotCountMaxed()) {
+        return;
+    }
+    ++shotCountItems_;
+}
+
+void Player::AddCooldownItem() {
+    if (IsCooldownMinimized()) {
+        return;
+    }
+    ++cooldownItems_;
+}
+
+bool Player::IsShotCountMaxed() const {
+    return GetEffectiveShotCount() >= GetShotCountLimit();
+}
+
+bool Player::IsCooldownMinimized() const {
+    return GetEffectiveCooldownTime() <= minCooldownTime_ + kCooldownTolerance;
+}
+
+int32_t Player::GetShotCountLimit() const {
+    return std::clamp(maxShotCount_, 1, kMaxShotCount);
+}
+
+int32_t Player::GetEffectiveShotCount() const {
+    return std::clamp(shotCount_ + shotCountItems_, 1, GetShotCountLimit());
+}
+
+float Player::GetEffectiveCooldownTime() const {
+    return (std::max)(shotCooldownTime_ - cooldownStep_ * static_cast<float>(cooldownItems_), minCooldownTime_);
 }
 
 Vector3 Player::GetMoveDirection() const {
@@ -215,7 +255,7 @@ void Player::UpdateShooting(float deltaTime) {
         return;
     }
     FireShots();
-    cooldownTimer_ = shotCooldownTime_;
+    cooldownTimer_ = GetEffectiveCooldownTime();
 }
 
 void Player::FireShots() {
@@ -223,7 +263,7 @@ void Player::FireShots() {
         return;
     }
 
-    int32_t count = std::clamp(shotCount_, 1, kMaxShotCount);
+    int32_t count = GetEffectiveShotCount();
     float spread = shotSpreadAngleDeg_ * std::numbers::pi_v<float> / 180.0f;
     float centerAngle = std::atan2(aimDirection_.y, aimDirection_.x);
     for (int32_t i = 0; i < count; ++i) {

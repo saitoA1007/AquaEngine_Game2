@@ -51,6 +51,26 @@ public:
     float GetRadius() const { return radius_; }
 
     /// <summary>
+    /// 「弾+1」を1個取ったことを伝える。弾数が上限なら何もしない。
+    /// </summary>
+    void AddShotCountItem();
+
+    /// <summary>
+    /// 「CT-」を1個取ったことを伝える。クールタイムが下限なら何もしない。
+    /// </summary>
+    void AddCooldownItem();
+
+    /// <summary>
+    /// 1回に撃つ弾の数が上限に達しているかを返す。
+    /// </summary>
+    bool IsShotCountMaxed() const;
+
+    /// <summary>
+    /// 撃つクールタイムが下限に達しているかを返す。
+    /// </summary>
+    bool IsCooldownMinimized() const;
+
+    /// <summary>
     /// 入力の有効・無効を切り替える。falseの間は弾を撃たない。
     /// 戻した後は、撃つ入力を一度離すまで撃ち始めない。移動は止めない（止めるのはタイムスケール）。
     /// </summary>
@@ -102,6 +122,21 @@ private:
     /// 調整値をDebugParameterへ登録する。
     /// </summary>
     void RegisterDebugParameters();
+
+    /// <summary>
+    /// 実際に1回に撃つ弾の数。基準の数に取ったアイテムの数を足し、上限で抑える。
+    /// </summary>
+    int32_t GetEffectiveShotCount() const;
+
+    /// <summary>
+    /// 実際のクールタイム（秒）。基準の時間からアイテムの分を引き、下限で抑える。
+    /// </summary>
+    float GetEffectiveCooldownTime() const;
+
+    /// <summary>
+    /// 弾数の上限。調整値を、1以上kMaxShotCount以下に抑えて返す。
+    /// </summary>
+    int32_t GetShotCountLimit() const;
 
     /// <summary>
     /// 移動入力を長さ1以内のXZ方向として返す。画面上がワールド+Z。
@@ -165,9 +200,15 @@ private:
     float blinkInterval_ = 0.1f;   // 無敵時間中の点滅の間隔（秒）。この間隔ごとに描画する・しないを切り替える
     float padAimDistance_ = 6.0f;  // パッドのときの照準マークの、自機からの距離
 
+    // 調整値（アイテム）
+    int32_t maxShotCount_ = 8;      // アイテムで増える弾数の上限
+    float cooldownStep_ = 0.02f;    // 「CT-」1個で減るクールタイム（秒）
+    float minCooldownTime_ = 0.05f; // アイテムで減るクールタイムの下限（秒）
+
     // 定数
     static constexpr float kStickThreshold = 0.2f; // スティックを入力として扱う最小の倒し量（入力コマンドの閾値に合わせる）
     static constexpr int32_t kMaxShotCount = 32;   // 1回に撃てる弾の数の上限
+    static constexpr float kCooldownTolerance = 0.0001f; // クールタイムが下限に達したとみなす誤差（秒）
     inline static const char* kShootMouseCommand = "ShootMouse"; // 撃つ入力コマンドの名前（GameSceneが登録する）
     inline static const char* kShootPadCommand = "ShootPad";
 
@@ -178,6 +219,8 @@ private:
     bool isInputEnabled_ = true;              // 撃つ入力を受け付けるか
     bool waitReleaseBeforeShot_ = false;      // 入力を戻した後、撃つ入力を離すまで撃たないか
     float cooldownTimer_ = 0.0f;              // 次に撃てるまでの残り（秒）
+    int32_t shotCountItems_ = 0;              // 取った「弾+1」の数（保存する基準の値は変えない）
+    int32_t cooldownItems_ = 0;               // 取った「CT-」の数
     Vector2 aimDirection_ = { 0.0f, 1.0f };   // 狙いの向き（xがワールドのX、yがワールドのZ。長さ1。初期は画面の上）
     Vector2 previousMousePosition_ = { 0.0f, 0.0f }; // 前のフレームのマウスの位置（動いたかの判定に使う）
     AimDevice aimDevice_ = AimDevice::kStick; // 狙いを最後に決めた入力

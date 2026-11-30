@@ -222,10 +222,14 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	phaseDirector_->SetRuleChangedCallback([this]() { ApplySpawnRule(); });
 	ApplySpawnRule();
 
-	// 撃破の通知で、経験値を足し、連鎖数を数える
+	// アイテム（プレイヤーと敵より後に作る）。正八面体はHPアイコンの核と同じモデルを使う
+	itemManager_ = gameObjectManager_->AddObject<ItemManager>(player_, gameCamera_->GetCamera(), fontManager_, hpHudModels_.core);
+
+	// 撃破の通知で、経験値を足し、連鎖数を数え、アイテムを落とす
 	enemyManager_->SetDefeatCallback([this](const EnemyDefeatInfo& info) {
 		phaseDirector_->AddExp(info.exp);
 		comboPopupView_->AddHit(info.chainId, info.position);
+		itemManager_->TryDrop(info.position);
 		});
 
 	// 弾が敵に命中するたびに振動させる

@@ -31,6 +31,8 @@
 | `EnemyShotManager` | 敵の弾とビーム。敵とは独立して動く |
 | `ShatterEffectManager` | 破片の`FractureInstance`の事前確保と使い回し、飛ばす処理と描画 |
 | `PlayerStats` | 移動速度を持つ構造体。`GameScene`が持ち、`moveSpeed`を`DebugParameter`で調整する。`Player`が読む |
+| `ItemManager` | アイテム(弾+1、CT-)の落下、寿命、吸い寄せ、取る判定、`Player`への通知。`IGameObject`。ゲームの時間で動く([G3_Items.md](G3_Items.md)) |
+| `ItemView` | アイテムの見た目(回る正八面体と縁取り文字)。`ItemManager`が所有する |
 
 ## 2. 敵の構造
 

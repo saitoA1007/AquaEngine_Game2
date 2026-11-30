@@ -18,6 +18,9 @@
     <Filter Include="Application\Game\Phase">
       <UniqueIdentifier>{2c6e9a14-8b3d-4f57-a0c1-5d7e3b9f1a82}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Application\Game\Item">
+      <UniqueIdentifier>{39b4330e-d900-46c4-89c1-5c1eeb965590}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Application\Game\UI">
       <UniqueIdentifier>{4a7d2e91-5c38-4b16-8e0f-1d9a6c3b7f52}</UniqueIdentifier>
     </Filter>
@@ -302,6 +305,12 @@
     </ClCompile>
     <ClCompile Include="Application\Game\UI\ComboPopupView.cpp">
       <Filter>Application\Game\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Item\ItemManager.cpp">
+      <Filter>Application\Game\Item</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Item\ItemView.cpp">
+      <Filter>Application\Game\Item</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\UI\OutlinedText.cpp">
       <Filter>Application\Game\UI</Filter>
@@ -931,6 +940,12 @@
     </ClInclude>
     <ClInclude Include="Application\Game\UI\ComboPopupView.h">
       <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Item\ItemManager.h">
+      <Filter>Application\Game\Item</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Item\ItemView.h">
+      <Filter>Application\Game\Item</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\UI\OutlinedText.h">
       <Filter>Application\Game\UI</Filter>
