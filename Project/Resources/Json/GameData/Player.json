@@ -1,0 +1,17 @@
+{
+    "Player": {
+        "Aim": {
+            "padAimDistance": 6.0
+        },
+        "SceneName": "Game",
+        "Shot": {
+            "cooldownTime": 0.20000000298023224,
+            "shotCount": 1,
+            "spreadAngleDeg": 10.0
+        },
+        "blinkInterval": 0.10000000149011612,
+        "initialHp": 3,
+        "invincibleTime": 1.0,
+        "radius": 0.5
+    }
+}
