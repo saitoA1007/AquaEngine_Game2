@@ -5,6 +5,8 @@
 #include "ModelComponent.h"
 #include "RenderQueue.h"
 #include "DebugParameter.h"
+#include "Matrix4x4.h"
+#include "Vector2.h"
 #include "Vector3.h"
 #include "Vector4.h"
 
@@ -12,15 +14,16 @@
 /// 自機と照準の描画に使うモデルと画像。GameSceneが取得して渡す。モデルは管理クラスが所有する。
 /// </summary>
 struct PlayerViewAssets {
-    GameEngine::Model* core = nullptr;  // 宙に浮く正八面体の核（hpCore.gltf）
+    GameEngine::Model* core = nullptr;  // 宙に浮くつらら核（playerCore.gltf。先端が+Z、原点は太い所の中心）
     GameEngine::Model* frame = nullptr; // 核を囲む六角形の枠（hpFrame.gltf。輪はXY平面にある）
     GameEngine::Model* aimPlate = nullptr; // 照準マークの板（planeXZ.obj）
     uint32_t aimTextureHandle = 0;         // 照準マークの丸い絵
 };
 
 /// <summary>
-/// 自機の見た目。浮いた核と、それを囲んで交差して回る2つの六角形の枠（ジャイロスコープ）で描く。
-/// 位置と状態（チャージの進み具合・連鎖中か・氷霧の発生）はPlayerから渡され、ゲームのルールは知らない。
+/// 自機の見た目。浮いたつらら核と、撃つ向きに直交して前後の軸まわりに回る2つの六角形の枠（銃身の輪）で描く。
+/// 核と枠はまとめて狙いの向きへ滑らかに向く。
+/// 位置と状態（狙いの向き・チャージの進み具合・連鎖中か・氷霧の発生）はPlayerから渡され、ゲームのルールは知らない。
 /// 枠の回転はチャージで遅くなり、氷塊が飛んでいる間は速くなる。氷霧を出した瞬間は核と枠が一瞬大きくなる。
 /// Update / Draw / PlayPulseの形を保てば、このクラスごと差し替えられる。
 /// </summary>
@@ -32,12 +35,13 @@ public:
     explicit PlayerView(const PlayerViewAssets& assets);
 
     /// <summary>
-    /// 調整値を反映し、回転の速さ・回転角・拡縮の時間を進める。
+    /// 調整値を反映し、向き・回転の速さ・回転角・拡縮の時間を進める。
     /// </summary>
     /// <param name="deltaTime">ゲームの経過時間（秒）</param>
     /// <param name="chargeRatio">チャージの進み具合（0〜1。チャージしていなければ0）</param>
     /// <param name="isChainActive">氷塊が1つでも飛んでいるか（連鎖中か）</param>
-    void Update(float deltaTime, float chargeRatio, bool isChainActive);
+    /// <param name="aimDirection">狙いの向き（xがワールドのX、yがワールドのZ。長さ1）</param>
+    void Update(float deltaTime, float chargeRatio, bool isChainActive, const Vector2& aimDirection);
 
     /// <summary>
     /// 氷霧を出した瞬間に呼ぶ。核と枠をまとめて一瞬大きくして戻す。
@@ -68,6 +72,13 @@ private:
     void UpdateSpinSpeed(float deltaTime, float chargeRatio, bool isChainActive);
 
     /// <summary>
+    /// 向き（Y軸まわりの角度）を、狙いの向きへ最短の回り方で滑らかに近づける。
+    /// </summary>
+    /// <param name="deltaTime">ゲームの経過時間（秒）</param>
+    /// <param name="aimDirection">狙いの向き（xがワールドのX、yがワールドのZ）</param>
+    void UpdateFacing(float deltaTime, const Vector2& aimDirection);
+
+    /// <summary>
     /// 氷霧の瞬間の拡縮を進め、今の倍率を求める。
     /// </summary>
     void UpdatePulse(float deltaTime);
@@ -77,6 +88,15 @@ private:
     /// </summary>
     /// <param name="position">自機の位置</param>
     void ApplyTransforms(const Vector3& position);
+
+    /// <summary>
+    /// 枠1つの、向きと位置を掛ける前の行列を作る。拡縮 → 前後の軸（Z）まわりの回転 → 前後への移動の順。
+    /// </summary>
+    /// <param name="scale">枠の大きさ（ワールドの倍率）</param>
+    /// <param name="spinAngle">前後の軸まわりの回転角（ラジアン）</param>
+    /// <param name="offset">核の中心から前へずらす量（ワールドの単位。負なら後ろ）</param>
+    /// <returns>枠の行列（向きと位置はこの後に掛ける）</returns>
+    static Matrix4x4 MakeFrameMatrix(float scale, float spinAngle, float offset);
 
     /// <summary>
     /// 核と枠の色を、調整値から材質へ書き込む。
@@ -89,13 +109,18 @@ private:
     float liftHeight_ = 0.6f;          // 核の中心を、自機の位置から浮かせる高さ（仮）
     float frameScaleA_ = 1.0f;         // 枠Aの大きさ（核との重なりを防ぐため、2つで変える）（仮）
     float frameScaleB_ = 1.2f;         // 枠Bの大きさ（仮）
+    float frameOffsetA_ = 0.3f;        // 枠Aを核の中心から前へずらす量（モデルの単位。viewScale等を掛ける前）（仮）
+    float frameOffsetB_ = -0.2f;       // 枠Bを核の中心から前へずらす量（負なら後ろ。モデルの単位）（仮）
 
     // 調整値（回転）
-    float spinSpeedA_ = 1.5f;          // 枠AがX軸まわりに回る基準の速さ（ラジアン/秒）（仮）
-    float spinSpeedB_ = 1.1f;          // 枠BがZ軸まわりに回る基準の速さ（ラジアン/秒）（仮）
+    float spinSpeedA_ = 1.5f;          // 枠Aが前後の軸まわりに回る基準の速さ（ラジアン/秒）（仮）
+    float spinSpeedB_ = 1.1f;          // 枠Bが前後の軸まわりに回る基準の速さ（ラジアン/秒）（仮）
     float minChargeSpinScale_ = 0.15f; // フルチャージでの回転の速さの倍率（チャージしていなければ1）（仮）
     float chainSpinScale_ = 2.5f;      // 氷塊が飛んでいる間の回転の速さの倍率。チャージと重なったら掛け合わせる（仮）
     float spinFollowSpeed_ = 6.0f;     // 回転の速さが目標へ追いつく速さ（1/秒。大きいほど速く追いつく）（仮）
+
+    // 調整値（向き）
+    float turnFollowSpeed_ = 20.0f;    // 核と枠が狙いの向きへ追いつく速さ（1/秒。大きいほど速く向く）
 
     // 調整値（氷霧の拡縮）
     float pulseScale_ = 1.3f;          // 氷霧の瞬間に一番大きくなったときの倍率（仮）
@@ -106,12 +131,12 @@ private:
     Vector4 frameColor_ = { 0.4f, 0.8f, 1.0f, 1.0f }; // 枠の色（水色。仮）
 
     // 定数
-    static constexpr float kFlatAngle = 1.5707963f;   // 枠を水平（XZ平面）に寝かせる回転（ラジアン。X軸まわりに90度）
     static constexpr float kTwoPi = 6.2831853f;       // 回転角を巻き戻す周期（ラジアン）
-    static constexpr float kPi = 3.1415927f;          // 拡縮の山の形（sin）に使う
+    static constexpr float kPi = 3.1415927f;          // 拡縮の山の形（sin）と、向きの差を-π〜πに巻くのに使う
     inline static const char* kDebugName = "PlayerView";
 
     // 状態
+    float facingAngle_ = 0.0f;         // 核と枠の向き（Y軸まわりのラジアン。+Zが0。初めは+Zを向く）
     float angleA_ = 0.0f;              // 枠Aの回転角（ラジアン）
     float angleB_ = 0.0f;              // 枠Bの回転角（ラジアン）
     float spinScale_ = 1.0f;           // 今の回転の速さの倍率（目標へ滑らかに近づく）

@@ -148,7 +148,8 @@ void Player::Update() {
 
 void Player::UpdatePlayerView(float deltaTime) {
     // 見た目のチャージと連鎖の入力は、氷霧と氷塊をなくしたため使わない（0とfalseを渡す）
-    playerView_.Update(deltaTime, 0.0f, false);
+    // 核と枠は狙いの向きへ向ける
+    playerView_.Update(deltaTime, 0.0f, false, aimDirection_);
 }
 
 void Player::UpdateAim() {

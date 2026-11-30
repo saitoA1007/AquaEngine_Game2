@@ -34,6 +34,8 @@ void PlayerView::RegisterDebugParameters() {
     debugParam_->Register("liftHeight", liftHeight_, 1, kLayoutGroup);
     debugParam_->Register("frameScaleA", frameScaleA_, 2, kLayoutGroup);
     debugParam_->Register("frameScaleB", frameScaleB_, 3, kLayoutGroup);
+    debugParam_->Register("frameOffsetA", frameOffsetA_, 4, kLayoutGroup);
+    debugParam_->Register("frameOffsetB", frameOffsetB_, 5, kLayoutGroup);
 
     // 回転
     const std::string kSpinGroup = "Spin";
@@ -42,6 +44,10 @@ void PlayerView::RegisterDebugParameters() {
     debugParam_->Register("minChargeSpinScale", minChargeSpinScale_, 2, kSpinGroup);
     debugParam_->Register("chainSpinScale", chainSpinScale_, 3, kSpinGroup);
     debugParam_->Register("spinFollowSpeed", spinFollowSpeed_, 4, kSpinGroup);
+
+    // 向き
+    const std::string kFacingGroup = "Facing";
+    debugParam_->Register("turnFollowSpeed", turnFollowSpeed_, 0, kFacingGroup);
 
     // 氷霧の拡縮
     const std::string kPulseGroup = "Pulse";
@@ -56,9 +62,11 @@ void PlayerView::RegisterDebugParameters() {
     debugParam_->Apply();
 }
 
-void PlayerView::Update(float deltaTime, float chargeRatio, bool isChainActive) {
+void PlayerView::Update(float deltaTime, float chargeRatio, bool isChainActive, const Vector2& aimDirection) {
     debugParam_->ApplyIfDirty();
     ApplyColors();
+
+    UpdateFacing(deltaTime, aimDirection);
 
     // 回転の速さを目標へ近づけてから、枠を回す
     UpdateSpinSpeed(deltaTime, chargeRatio, isChainActive);
@@ -79,6 +87,23 @@ void PlayerView::UpdateSpinSpeed(float deltaTime, float chargeRatio, bool isChai
     // フレームレートによらず同じ速さで追いつくよう、指数で近づける
     float follow = 1.0f - std::exp(-(std::max)(spinFollowSpeed_, 0.0f) * deltaTime);
     spinScale_ += (targetScale - spinScale_) * follow;
+}
+
+void PlayerView::UpdateFacing(float deltaTime, const Vector2& aimDirection) {
+    // 狙いの向きが決まっていなければ、今の向きのまま
+    if (aimDirection.x == 0.0f && aimDirection.y == 0.0f) {
+        return;
+    }
+
+    // 先端はモデルの+Zなので、+Zを0とした角度にする（Y回転で+Zは(sin, cos)へ向く）
+    float targetAngle = std::atan2(aimDirection.x, aimDirection.y);
+
+    // 最短の回り方で追うため、差を-π〜πに巻く
+    float difference = std::remainder(targetAngle - facingAngle_, kTwoPi);
+
+    // フレームレートによらず同じ速さで追いつくよう、指数で近づける
+    float follow = 1.0f - std::exp(-(std::max)(turnFollowSpeed_, 0.0f) * deltaTime);
+    facingAngle_ = std::remainder(facingAngle_ + difference * follow, kTwoPi);
 }
 
 void PlayerView::PlayPulse() {
@@ -109,19 +134,20 @@ void PlayerView::ApplyTransforms(const Vector3& position) {
     // 描く高さだけを上げる。位置そのものは変えない
     Vector3 center = { position.x, position.y + liftHeight_, position.z };
     Matrix4x4 move = Matrix4x4::MakeTranslateMatrix(center);
+    Matrix4x4 facing = Matrix4x4::MakeRotateYMatrix(facingAngle_);
     float baseScale = viewScale_ * pulseMultiplier_;
 
-    // 核は回さず、揺らさない
-    core_.worldTransform_.SetWorldMatrix(Matrix4x4::MakeScaleMatrix({ baseScale, baseScale, baseScale }) * move);
+    // 核は狙いの向きへ向けるだけで、揺らさない（行列は左から順に適用される）
+    core_.worldTransform_.SetWorldMatrix(Matrix4x4::MakeScaleMatrix({ baseScale, baseScale, baseScale }) * facing * move);
 
-    // 枠は水平に寝かせてから、AはX軸、BはZ軸のまわりに回す（行列は左から順に適用される）
-    Matrix4x4 flat = Matrix4x4::MakeRotateXMatrix(kFlatAngle);
-    float scaleA = baseScale * frameScaleA_;
-    float scaleB = baseScale * frameScaleB_;
-    frameA_.worldTransform_.SetWorldMatrix(
-        Matrix4x4::MakeScaleMatrix({ scaleA, scaleA, scaleA }) * flat * Matrix4x4::MakeRotateXMatrix(angleA_) * move);
-    frameB_.worldTransform_.SetWorldMatrix(
-        Matrix4x4::MakeScaleMatrix({ scaleB, scaleB, scaleB }) * flat * Matrix4x4::MakeRotateZMatrix(angleB_) * move);
+    // 枠の輪はXY平面なので、そのまま前後の軸（Z）に直交する。前後の軸まわりに回し、前後へずらしてから向ける
+    frameA_.worldTransform_.SetWorldMatrix(MakeFrameMatrix(baseScale * frameScaleA_, angleA_, frameOffsetA_ * baseScale) * facing * move);
+    frameB_.worldTransform_.SetWorldMatrix(MakeFrameMatrix(baseScale * frameScaleB_, angleB_, frameOffsetB_ * baseScale) * facing * move);
+}
+
+Matrix4x4 PlayerView::MakeFrameMatrix(float scale, float spinAngle, float offset) {
+    return Matrix4x4::MakeScaleMatrix({ scale, scale, scale }) * Matrix4x4::MakeRotateZMatrix(spinAngle) *
+        Matrix4x4::MakeTranslateMatrix({ 0.0f, 0.0f, offset });
 }
 
 void PlayerView::Draw(RenderQueue* renderQueue, const Vector3& position) {

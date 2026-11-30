@@ -142,8 +142,8 @@ void GameScene::LoadAssets() {
 	hpHudModels_.core = modelManager_->GetNameByModel("hpCore.gltf");
 	hpHudModels_.shard = modelManager_->GetNameByModel("hpCoreShard.gltf");
 
-	// 自機の核と枠は、HPアイコンと同じモデルを使う
-	playerViewAssets_.core = hpHudModels_.core;
+	// 自機の核はつらら核（Resources/Models/PlayerCore）、枠はHPアイコンと同じモデルを使う
+	playerViewAssets_.core = modelManager_->GetNameByModel("playerCore.gltf");
 	playerViewAssets_.frame = hpHudModels_.frame;
 
 	// 照準マークは、仮に敵の弾と同じ板と丸い絵を使う
