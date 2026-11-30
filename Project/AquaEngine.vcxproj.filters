@@ -321,6 +321,9 @@
     <ClCompile Include="Application\Game\Effect\ShatterEffectManager.cpp">
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Effect\SplitFlashEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Player\PadVibration.cpp">
       <Filter>Application\Game\Player</Filter>
     </ClCompile>
@@ -954,6 +957,9 @@
       <Filter>Application\Game\Enemy</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\ShatterEffectManager.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\SplitFlashEffect.h">
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Player\PadVibration.h">

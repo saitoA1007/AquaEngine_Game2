@@ -12,6 +12,7 @@
 #include "Application/Game/Field/FieldScenery.h"
 #include "Application/Game/Enemy/EnemyManager.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
+#include "Application/Game/Effect/SplitFlashEffect.h"
 #include "Application/Game/Item/ItemManager.h"
 #include "Application/Game/Player/PlayerShotManager.h"
 #include "Application/Game/Player/PadVibration.h"
@@ -118,6 +119,7 @@ private: // ゲームの状態
 	// コントローラーの振動。シーンが所有し、Initializeのたびに作り直す（破棄時に振動を止める）
 	std::unique_ptr<PadVibration> padVibration_;
 	ShatterEffectManager* shatterEffect_ = nullptr;
+	SplitFlashEffect* splitFlashEffect_ = nullptr; // 分裂の閃光（GameObjectManagerが所有する）
 
 private: // 定数
 

@@ -20,7 +20,20 @@ void PadVibration::RegisterDebugParameters() {
     debugParam_->Register("hitTime", hitTime_, 5);
     debugParam_->Register("damageStrength", damageStrength_, 6);
     debugParam_->Register("damageTime", damageTime_, 7);
+    debugParam_->Register("splitStrength", splitStrength_, 8);
+    debugParam_->Register("splitTime", splitTime_, 9);
+    debugParam_->Register("splitInterval", splitInterval_, 10);
     debugParam_->Apply();
+}
+
+void PadVibration::PlaySplit() {
+    // 最低間隔が空いていなければ鳴らさない（連鎖で分裂が続いても鳴りっぱなしにしない）
+    if (splitIntervalTimer_ > 0.0f) {
+        return;
+    }
+
+    splitTimer_ = splitTime_;
+    splitIntervalTimer_ = splitInterval_;
 }
 
 void PadVibration::Update() {
@@ -30,6 +43,8 @@ void PadVibration::Update() {
     float deltaTime = FpsCounter::GetGameDeltaTime();
     hitTimer_ = (std::max)(hitTimer_ - deltaTime, 0.0f);
     damageTimer_ = (std::max)(damageTimer_ - deltaTime, 0.0f);
+    splitTimer_ = (std::max)(splitTimer_ - deltaTime, 0.0f);
+    splitIntervalTimer_ = (std::max)(splitIntervalTimer_ - deltaTime, 0.0f);
 
     // 無効のときは何も出さない
     if (!isEnabled_) {
@@ -45,12 +60,17 @@ void PadVibration::Update() {
     if (damageTimer_ > 0.0f) {
         strength = (std::max)(strength, damageStrength_);
     }
+    if (splitTimer_ > 0.0f) {
+        strength = (std::max)(strength, splitStrength_);
+    }
     Apply(strength);
 }
 
 void PadVibration::Stop() {
     hitTimer_ = 0.0f;
     damageTimer_ = 0.0f;
+    splitTimer_ = 0.0f;
+    splitIntervalTimer_ = 0.0f;
     Apply(0.0f);
 }
 

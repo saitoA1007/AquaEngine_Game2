@@ -4,7 +4,7 @@
 #include "DebugParameter.h"
 
 /// <summary>
-/// コントローラーの振動。命中と被弾の短い振動をまとめ、重なったときは最大値を出す。
+/// コントローラーの振動。命中と被弾と分裂の短い振動をまとめ、重なったときは最大値を出す。
 /// 左右のモーターは同じ値で、強さと長さはDebugParameterで調整する。
 /// エンジンの振動は次に呼ぶまで続くため、毎フレームのUpdateで長さを管理し、破棄時に止める。
 /// </summary>
@@ -30,6 +30,11 @@ public:
     /// 被弾したときの振動を始める。
     /// </summary>
     void PlayDamage() { damageTimer_ = damageTime_; }
+
+    /// <summary>
+    /// 敵が割れて弾が分裂したときの振動を始める。連鎖で鳴りっぱなしにならないよう、前の分裂の振動から最低間隔が空くまでは何もしない。
+    /// </summary>
+    void PlaySplit();
 
     /// <summary>
     /// 振動の長さを進め、そのフレームの出力を最大値で決めてコントローラーへ送る。値が変わったときだけ送る。
@@ -60,10 +65,15 @@ private:
     float hitTime_ = 0.08f;           // 命中の振動の長さ（秒）
     float damageStrength_ = 1.0f;     // 被弾したときの強さ
     float damageTime_ = 0.35f;        // 被弾の振動の長さ（秒）
+    float splitStrength_ = 0.7f;      // 弾が分裂したときの強さ
+    float splitTime_ = 0.06f;         // 分裂の振動の長さ（秒）
+    float splitInterval_ = 0.15f;     // 分裂の振動を次に始められるまでの最低間隔（秒）
 
     // 状態
     float hitTimer_ = 0.0f;           // 命中の振動の残り時間（秒）
     float damageTimer_ = 0.0f;        // 被弾の振動の残り時間（秒）
+    float splitTimer_ = 0.0f;         // 分裂の振動の残り時間（秒）
+    float splitIntervalTimer_ = 0.0f; // 分裂の振動の最低間隔の残り時間（秒）
     float lastStrength_ = 0.0f;       // 最後に送った強さ
 
     // 参照（所有しない）

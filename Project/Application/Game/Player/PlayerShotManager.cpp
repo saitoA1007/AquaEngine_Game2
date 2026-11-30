@@ -8,10 +8,10 @@
 #include <stdexcept>
 using namespace GameEngine;
 
-PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager)
-    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager) {
-    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr) {
-        throw std::runtime_error("PlayerShotManager: model or enemy manager is null");
+PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera)
+    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager), camera_(camera) {
+    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr || camera_ == nullptr) {
+        throw std::runtime_error("PlayerShotManager: model, enemy manager or camera is null");
     }
 
     // 弾は上限まで事前に確保し、撃つたびに確保しない
@@ -40,6 +40,7 @@ void PlayerShotManager::RegisterDebugParameters() {
     const std::string kFlightGroup = "Flight";
     const std::string kHitGroup = "Hit";
     const std::string kViewGroup = "View";
+    const std::string kScreenGroup = "Screen";
 
     debugParam_ = std::make_unique<DebugParameter>(kDebugName);
 
@@ -59,6 +60,9 @@ void PlayerShotManager::RegisterDebugParameters() {
     debugParam_->Register("color", color_, 1, kViewGroup);
     debugParam_->Register("glowSize", glowSize_, 2, kViewGroup);
     debugParam_->Register("glowColor", glowColor_, 3, kViewGroup);
+
+    // 画面の外で消す位置
+    debugParam_->Register("screenMargin", screenMargin_, 0, kScreenGroup);
 
     debugParam_->Apply();
 }
@@ -142,7 +146,30 @@ void PlayerShotManager::MoveShot(Shot& shot, float deltaTime, float fieldRadius)
     float z = shot.position.z;
     if (x * x + z * z > fieldRadius * fieldRadius) {
         shot.isActive = false;
+        return;
     }
+
+    // 画面の外へ出たら消える（見えない敵に当たらないよう、当たりの判定の前に消す）
+    if (IsOutsideScreen(shot.position)) {
+        shot.isActive = false;
+    }
+}
+
+bool PlayerShotManager::IsOutsideScreen(const Vector3& position) const {
+    // ComboPopupView::WorldToScreenと同じ式で、弾の高さの位置を画面の座標（px）へ直す。
+    // GameScene::Updateではカメラの追従が弾の後なので、ここで読むのは前のフレームの行列になり、追従の1フレーム分だけずれる
+    Vector3 world = { position.x, kShotHeight, position.z };
+    Vector3 ndc = Matrix4x4::Transform(world, camera_->GetVPMatrix());
+    Vector2 screen = { (ndc.x * 0.5f + 0.5f) * kScreenWidth, (1.0f - (ndc.y * 0.5f + 0.5f)) * kScreenHeight };
+
+    // 余白の分だけ画面の外側へ広げた範囲の外なら、画面の外とする
+    if (screen.x < -screenMargin_ || screen.x > kScreenWidth + screenMargin_) {
+        return true;
+    }
+    if (screen.y < -screenMargin_ || screen.y > kScreenHeight + screenMargin_) {
+        return true;
+    }
+    return false;
 }
 
 void PlayerShotManager::HitEnemy(Shot& shot) {
@@ -200,6 +227,11 @@ void PlayerShotManager::SpawnSplits() {
 }
 
 void PlayerShotManager::SpawnSplit(const Split& split) {
+    // 割れた敵1体ごとに分裂を知らせる（閃光と振動）。弾の枠が足りず出せる数が0でも知らせる
+    if (splitCallback_) {
+        splitCallback_(split.position);
+    }
+
     int32_t count = CalculateSplitCount(split.generation);
     float step = CalculateSplitStep(count);
 

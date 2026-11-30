@@ -210,11 +210,14 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 破片は敵より先に作る
 	shatterEffect_ = gameObjectManager_->AddObject<ShatterEffectManager>(shellShardModel_);
 
+	// 分裂の閃光（エフェクトエディタで作るSplitFlash。アセットがなければ何も出さない）
+	splitFlashEffect_ = gameObjectManager_->AddObject<SplitFlashEffect>(effectsManager_);
+
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）
 	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, shatterEffect_);
 
-	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う
-	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_);
+	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる
+	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera());
 	player_->SetShotCallback([this](const Vector3& position, const Vector2& direction) { playerShotManager_->Fire(position, direction); });
 
 	// 経験値とフェーズ（敵一覧を読んだ後に作る）。フェーズの出現ルールの変更を敵へ渡す
@@ -234,6 +237,12 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 
 	// 弾が敵に命中するたびに振動させる
 	playerShotManager_->SetHitCallback([this]() { padVibration_->PlayHit(); });
+
+	// 敵が割れて弾が分裂するたびに、割れた位置へ閃光を出し、振動させる
+	playerShotManager_->SetSplitCallback([this](const Vector3& position) {
+		splitFlashEffect_->Play(position);
+		padVibration_->PlaySplit();
+		});
 
 	// 常時表示のUIと連鎖数
 	gameHud_ = gameObjectManager_->AddObject<GameHud>(gameCamera_->GetCamera(), hpHudModels_, whiteTextureHandle_);

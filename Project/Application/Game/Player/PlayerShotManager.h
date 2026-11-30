@@ -11,12 +11,14 @@
 #include "Vector2.h"
 #include "Vector3.h"
 #include "Vector4.h"
+#include "Camera.h"
 #include "Application/Game/Enemy/EnemyManager.h"
 
 /// <summary>
 /// 自機の弾。事前に確保した弾を使い回し、移動・消滅・敵との当たり・分裂・描画を行う。
 /// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを中心にした扇形の分裂弾が出る。
 /// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに2倍（2、4、8…）になり、上限で止まる。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
+/// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
 class PlayerShotManager : public GameEngine::IGameObject {
@@ -32,7 +34,8 @@ public:
     /// <param name="glowPlateModel">光のにじみに使うXZ平面の板のモデル（planeXZ.obj）。管理クラスが所有する。</param>
     /// <param name="glowTextureHandle">光のにじみの丸い絵のテクスチャ（circle.png）</param>
     /// <param name="enemyManager">当たりを調べる先。GameObjectManagerが所有し、シーン終了まで有効。</param>
-    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager);
+    /// <param name="camera">画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
+    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera);
     ~PlayerShotManager() override = default;
 
     /// <summary>
@@ -53,7 +56,7 @@ public:
     void Fire(const Vector3& position, const Vector2& direction);
 
     /// <summary>
-    /// 弾を進め、敵に当たった弾と、射程を超えた弾、フィールドの外へ出た弾を消す。割れた敵からは分裂弾を出す。
+    /// 弾を進め、敵に当たった弾と、射程を超えた弾、フィールドの外へ出た弾、画面の外へ出た弾を消す。割れた敵からは分裂弾を出す。
     /// 敵の更新後の位置で判定するため、EnemyManager::UpdateEnemiesの後にGameSceneが呼ぶ。
     /// </summary>
     /// <param name="fieldRadius">フィールドの半径（中心は原点）</param>
@@ -64,6 +67,13 @@ public:
     /// </summary>
     /// <param name="callback">呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
     void SetHitCallback(const std::function<void()>& callback) { hitCallback_ = callback; }
+
+    /// <summary>
+    /// 敵が割れて分裂するたびに呼ぶ関数を設定する。割れた敵1体ごとに1回、割れた敵の中心を渡す。
+    /// 弾の枠が足りずに分裂弾を出せなくても呼ぶ。
+    /// </summary>
+    /// <param name="callback">呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetSplitCallback(const std::function<void(const Vector3&)>& callback) { splitCallback_ = callback; }
 
 private:
     // 弾1発の状態
@@ -107,9 +117,16 @@ private:
     void Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId, uint32_t generation);
 
     /// <summary>
-    /// 弾を1フレーム分進める。射程を使い切るか、フィールドの外へ出たら消す。
+    /// 弾を1フレーム分進める。射程を使い切るか、フィールドの外か画面の外へ出たら消す。
     /// </summary>
     void MoveShot(Shot& shot, float deltaTime, float fieldRadius) const;
+
+    /// <summary>
+    /// 弾の位置が画面の外（screenMarginの外側）かを調べる。
+    /// </summary>
+    /// <param name="position">調べる位置（XZを使い、高さは弾の高さにする）</param>
+    /// <returns>画面の外ならtrue</returns>
+    bool IsOutsideScreen(const Vector3& position) const;
 
     /// <summary>
     /// 弾と重なる敵がいれば、いちばん近い1体に当てて弾を消す。割れた場合は分裂の予約を残す。
@@ -171,6 +188,9 @@ private:
     // 調整値（当たり）
     float hitRadius_ = 0.15f;       // 弾の当たりの半径
 
+    // 調整値（画面）
+    float screenMargin_ = 0.0f;     // 画面の縁から、弾を消す位置までの距離（px。正で画面の外側へ広げる）
+
     // 調整値（つらら）
     float scale_ = 1.0f;                            // つららのモデルに掛ける倍率（1で長さ0.5）
     Vector4 color_ = { 0.85f, 0.95f, 1.0f, 1.0f };  // つららの色（白に近い水色）
@@ -183,6 +203,8 @@ private:
     static constexpr uint32_t kMaxShots = 512;      // 事前に確保する弾の数（満杯なら撃たない・分裂しない）
     static constexpr float kIcicleHalfHeight = 0.065f; // 倍率1のつららの高さの半分（モデルのyの範囲は-0.065〜+0.065）
     static constexpr float kGlowGap = 0.01f;        // 板をつららの下面からさらに下げる高さ（重なりのちらつき防止）
+    static constexpr float kScreenWidth = 1280.0f;  // 画面の幅（px。ComboPopupViewと同じ）
+    static constexpr float kScreenHeight = 720.0f;  // 画面の高さ（px）
     inline static const char* kDebugName = "PlayerShot";
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 加算の板を描くパス（敵の弾と同じ）
 
@@ -197,7 +219,9 @@ private:
     GameEngine::Model* model_ = nullptr;            // つららのモデル
     GameEngine::Model* glowPlateModel_ = nullptr;   // 光のにじみの板のモデル
     EnemyManager* enemyManager_ = nullptr;
+    const GameEngine::Camera* camera_ = nullptr;    // 画面の外かを調べるカメラ
     std::function<void()> hitCallback_;             // 命中の通知先（GameSceneが設定する）
+    std::function<void(const Vector3&)> splitCallback_; // 分裂の通知先（GameSceneが設定する）
 
     // 描画
     GameEngine::Material material_;                 // 全弾共通の白い材質（色はインスタンスごとに持つ）

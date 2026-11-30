@@ -196,6 +196,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Player\Player.cpp" />
     <ClCompile Include="Application\Game\Player\PlayerView.cpp" />
     <ClCompile Include="Application\Game\Effect\ShatterEffectManager.cpp" />
+    <ClCompile Include="Application\Game\Effect\SplitFlashEffect.cpp" />
     <ClCompile Include="Application\Game\Player\PadVibration.cpp" />
     <ClCompile Include="Application\Game\Player\PlayerShotManager.cpp" />
     <ClCompile Include="Application\Game\Player\GameScreen.cpp" />
@@ -638,6 +639,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Player\PlayerStats.h" />
     <ClInclude Include="Application\Game\Player\PlayerView.h" />
     <ClInclude Include="Application\Game\Effect\ShatterEffectManager.h" />
+    <ClInclude Include="Application\Game\Effect\SplitFlashEffect.h" />
     <ClInclude Include="Application\Game\Player\PadVibration.h" />
     <ClInclude Include="Application\Game\Player\PlayerShotManager.h" />
     <ClInclude Include="Application\Game\Player\GameScreen.h" />
