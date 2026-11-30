@@ -47,6 +47,11 @@
 - 狙って撃つ弾と分かれた弾で共用する、細長い六角錐のつらら。白一色・1メッシュ。大きさと色はプログラムで付ける。
 - モデル: `Project/Resources/Models/IcicleShot/icicleShot.gltf`。詳細は[A9_IcicleShot.md](A9_IcicleShot.md)。
 
+### 自機のつらら核(A10。2026-12-01確定)
+
+- 撃つ向きが分かるように、自機の核を正八面体から前後に伸ばした4角の双角錐「つらら核」に替える。先端が撃つ向きを指す。HPアイコンは`hpCore`のまま。
+- モデル: `Project/Resources/Models/PlayerCore/playerCore.gltf`。段階2で`PlayerView`へつなぐ(プレビュー画像の採否の後)。詳細は[A10_PlayerModel.md](A10_PlayerModel.md)。
+
 
 ## 2. 検討中
 

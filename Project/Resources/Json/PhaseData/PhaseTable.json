@@ -2,7 +2,7 @@
     "phases": [
         {
             "expToNext": 10,
-            "maxEnemies": 15,
+            "maxEnemies": 20,
             "spawnInterval": 1.0,
             "spawnPerInterval": 1,
             "type": "Normal",
@@ -14,9 +14,9 @@
         },
         {
             "expToNext": 20,
-            "maxEnemies": 20,
+            "maxEnemies": 60,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 1,
+            "spawnPerInterval": 2,
             "type": "Normal",
             "weights": {
                 "chase": 3.0,
@@ -26,9 +26,9 @@
         },
         {
             "expToNext": 30,
-            "maxEnemies": 25,
-            "spawnInterval": 1.5,
-            "spawnPerInterval": 2,
+            "maxEnemies": 100,
+            "spawnInterval": 0.800000011920929,
+            "spawnPerInterval": 4,
             "type": "Normal",
             "weights": {
                 "chase": 3.0,
@@ -38,9 +38,9 @@
         },
         {
             "expToNext": 40,
-            "maxEnemies": 30,
-            "spawnInterval": 1.5,
-            "spawnPerInterval": 2,
+            "maxEnemies": 100,
+            "spawnInterval": 0.699999988079071,
+            "spawnPerInterval": 5,
             "type": "Normal",
             "weights": {
                 "chase": 3.0,
@@ -52,7 +52,7 @@
             "expToNext": 30,
             "maxEnemies": 150,
             "spawnInterval": 0.5,
-            "spawnPerInterval": 5,
+            "spawnPerInterval": 6,
             "type": "Bonus",
             "weights": {
                 "chase": 1.0,
@@ -61,10 +61,10 @@
             }
         },
         {
-            "expToNext": 50,
-            "maxEnemies": 40,
-            "spawnInterval": 1.0,
-            "spawnPerInterval": 2,
+            "expToNext": 100,
+            "maxEnemies": 200,
+            "spawnInterval": 0.5,
+            "spawnPerInterval": 10,
             "type": "Normal",
             "weights": {
                 "chase": 2.0,
@@ -73,10 +73,10 @@
             }
         },
         {
-            "expToNext": 60,
-            "maxEnemies": 45,
-            "spawnInterval": 1.0,
-            "spawnPerInterval": 2,
+            "expToNext": 140,
+            "maxEnemies": 300,
+            "spawnInterval": 0.5,
+            "spawnPerInterval": 20,
             "type": "Normal",
             "weights": {
                 "chase": 2.0,
@@ -85,10 +85,10 @@
             }
         },
         {
-            "expToNext": 70,
-            "maxEnemies": 50,
-            "spawnInterval": 1.0,
-            "spawnPerInterval": 3,
+            "expToNext": 200,
+            "maxEnemies": 300,
+            "spawnInterval": 0.30000001192092896,
+            "spawnPerInterval": 20,
             "type": "Normal",
             "weights": {
                 "chase": 2.0,
@@ -97,10 +97,10 @@
             }
         },
         {
-            "expToNext": 40,
-            "maxEnemies": 200,
-            "spawnInterval": 0.5,
-            "spawnPerInterval": 6,
+            "expToNext": 400,
+            "maxEnemies": 400,
+            "spawnInterval": 0.10000000149011612,
+            "spawnPerInterval": 30,
             "type": "Bonus",
             "weights": {
                 "chase": 1.0,
