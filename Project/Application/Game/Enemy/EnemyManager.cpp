@@ -99,7 +99,7 @@ void EnemyManager::RegisterDebugParameters() {
 
     // スポーン
     // 間隔と1回の数はフェーズ表で決める。ここにあるのは全体共通の値だけ
-    debugParam_->Register("spawnDistance", spawnDistance_, 2, kSpawnGroup);
+    debugParam_->Register("spawnDistanceRange", spawnDistanceRange_, 2, kSpawnGroup);
 
     // 氷
     debugParam_->Register("frozenDuration", frozenDuration_, 2, kIceGroup);
@@ -345,13 +345,18 @@ bool EnemyManager::SpawnOne(const EnemyInput& input) {
 }
 
 Vector3 EnemyManager::DecideSpawnPosition(const Vector3& playerPosition, float limit) const {
-    // プレイヤーの周囲の円周上で向きを選ぶ。外の位置を縁へ押し戻すと自機の近くになるので、選び直す
+    // 最小と最大が逆に調整されても乱数の範囲が壊れないように、並べ直す
+    float minDistance = (std::min)(spawnDistanceRange_.x, spawnDistanceRange_.y);
+    float maxDistance = (std::max)(spawnDistanceRange_.x, spawnDistanceRange_.y);
+
+    // プレイヤーの周囲で向きと距離を選ぶ。外の位置を縁へ押し戻すと自機の近くになるので、選び直す
     for (int32_t attempt = 0; attempt < kMaxSpawnAttempts; ++attempt) {
         float angle = RandomGenerator::Get<float>(0.0f, 2.0f * std::numbers::pi_v<float>);
+        float distance = RandomGenerator::Get<float>(minDistance, maxDistance);
         Vector3 position = {
-            playerPosition.x + std::cos(angle) * spawnDistance_,
+            playerPosition.x + std::cos(angle) * distance,
             0.0f,
-            playerPosition.z + std::sin(angle) * spawnDistance_
+            playerPosition.z + std::sin(angle) * distance
         };
         if (IsInsideField(position, limit)) {
             return position;

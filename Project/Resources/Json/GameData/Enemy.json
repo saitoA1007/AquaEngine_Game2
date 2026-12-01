@@ -20,6 +20,16 @@
             "gaugeVisible": true,
             "gaugeWidth": 1.2000000476837158
         },
+        "Glow": {
+            "glowColor": [
+                1.0,
+                0.30000001192092896,
+                0.07999999821186066,
+                0.5
+            ],
+            "glowHeight": 0.30000001192092896,
+            "glowScale": 2.5
+        },
         "Ice": {
             "decayRate": 0.5,
             "freezeRate": 1.0,
@@ -35,7 +45,7 @@
         },
         "SceneName": "Game",
         "Spawn": {
-            "spawnDistance": 20.0,
+            "spawnDistance": 6.0,
             "spawnInterval": 1.0,
             "spawnPerInterval": 3
         },

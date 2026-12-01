@@ -12,6 +12,7 @@
 #include "IceMaterial.h"
 #include "WorldTransform.h"
 #include "WorldTransforms.h"
+#include "Vector2.h"
 #include "Vector4.h"
 #include "Application/Game/Enemy/Enemy.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
@@ -171,8 +172,8 @@ private:
     bool SpawnOne(const EnemyInput& input);
 
     /// <summary>
-    /// プレイヤーからspawnDistance_だけ離れた、フィールド内の出現位置を決める。
-    /// 向きを選び直しても収まらなければ、フィールド内でプレイヤーからいちばん遠い点にする。
+    /// プレイヤーからspawnDistanceRange_の範囲の距離だけ離れた、フィールド内の出現位置を決める。
+    /// 向きと距離を選び直しても収まらなければ、フィールド内でプレイヤーからいちばん遠い点にする。
     /// </summary>
     /// <param name="playerPosition">プレイヤーの位置（XZを使う）</param>
     /// <param name="limit">敵の中心を置ける、原点からの最大距離</param>
@@ -231,7 +232,7 @@ private:
 
 private:
     // 調整値
-    float spawnDistance_ = 28.0f;    // プレイヤーからのスポーン距離
+    Vector2 spawnDistanceRange_ = { 8.0f, 15.0f }; // プレイヤーからのスポーン距離の最小と最大
     float frozenDuration_ = 10.0f;   // 凍ってから解放までの時間（秒）
     float meltTime_ = 0.6f;          // 解放の直前に、殻が縮んで溶ける時間（秒）。0で溶ける表現なし
     float shellScale_ = 1.4f;       // 氷の殻の大きさ（見た目の大きさに対する倍率）
@@ -248,7 +249,7 @@ private:
     static constexpr float kGridMargin = 5.0f;       // グリッドの範囲をフィールド半径より広げる量
     static constexpr float kGridLag = 0.25f;         // グリッドが1フレーム古いことを補う検索の余白
     static constexpr int32_t kResolveIterations = 2; // 壁の重なりを解消する繰り返し回数
-    static constexpr int32_t kMaxSpawnAttempts = 16; // 出現の向きを選び直す上限回数
+    static constexpr int32_t kMaxSpawnAttempts = 16; // 出現の向きと距離を選び直す上限回数
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 光の板を加算で描くパス
