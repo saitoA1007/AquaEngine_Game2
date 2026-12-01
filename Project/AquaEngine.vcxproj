@@ -204,6 +204,12 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Enemy\ChaseEnemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\EnemyBulletPool.cpp" />
     <ClCompile Include="Application\Game\Enemy\ShooterEnemy.cpp" />
+    <ClCompile Include="Application\Game\Enemy\BossBulletPool.cpp" />
+    <ClCompile Include="Application\Game\Enemy\BossLaserPool.cpp" />
+    <ClCompile Include="Application\Game\Enemy\BossAttacks.cpp" />
+    <ClCompile Include="Application\Game\Enemy\RadialBossEnemy.cpp" />
+    <ClCompile Include="Application\Game\Enemy\LaserBossEnemy.cpp" />
+    <ClCompile Include="Application\Game\Enemy\FinalBossEnemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\Enemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\EnemyDefinition.cpp" />
     <ClCompile Include="Application\Game\Enemy\EnemyGrid.cpp" />
@@ -649,6 +655,12 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Enemy\ChaseEnemy.h" />
     <ClInclude Include="Application\Game\Enemy\EnemyBulletPool.h" />
     <ClInclude Include="Application\Game\Enemy\ShooterEnemy.h" />
+    <ClInclude Include="Application\Game\Enemy\BossBulletPool.h" />
+    <ClInclude Include="Application\Game\Enemy\BossLaserPool.h" />
+    <ClInclude Include="Application\Game\Enemy\BossAttacks.h" />
+    <ClInclude Include="Application\Game\Enemy\RadialBossEnemy.h" />
+    <ClInclude Include="Application\Game\Enemy\LaserBossEnemy.h" />
+    <ClInclude Include="Application\Game\Enemy\FinalBossEnemy.h" />
     <ClInclude Include="Application\Game\Enemy\Enemy.h" />
     <ClInclude Include="Application\Game\Enemy\EnemyDefinition.h" />
     <ClInclude Include="Application\Game\Enemy\EnemyGrid.h" />

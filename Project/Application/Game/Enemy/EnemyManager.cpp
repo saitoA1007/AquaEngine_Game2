@@ -2,6 +2,9 @@
 #include "EnemyManager.h"
 #include "Application/Game/Enemy/ChaseEnemy.h"
 #include "Application/Game/Enemy/ShooterEnemy.h"
+#include "Application/Game/Enemy/RadialBossEnemy.h"
+#include "Application/Game/Enemy/LaserBossEnemy.h"
+#include "Application/Game/Enemy/FinalBossEnemy.h"
 #include "FPSCounter.h"
 #include "RandomGenerator.h"
 #include "MyMath.h"
@@ -22,6 +25,15 @@ namespace {
         }
         if (kind == "Shooter") {
             return std::make_unique<ShooterEnemy>();
+        }
+        if (kind == "BossRadial") {
+            return std::make_unique<RadialBossEnemy>();
+        }
+        if (kind == "BossLaser") {
+            return std::make_unique<LaserBossEnemy>();
+        }
+        if (kind == "BossFinal") {
+            return std::make_unique<FinalBossEnemy>();
         }
         throw std::runtime_error("unknown enemy kind: " + kind);
     }
@@ -48,7 +60,7 @@ namespace {
     }
 }
 
-EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect)
+EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect)
     : shatterEffect_(shatterEffect), glowPlateModel_(glowPlateModel) {
     // 光の板がなければ描けないので例外にする
     if (glowPlateModel_ == nullptr) {
@@ -80,6 +92,19 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32
     }
     bulletPool_ = std::make_unique<EnemyBulletPool>(bulletPlateModel, bulletTextureHandle);
 
+    // 中ボスの弾（火の玉+尾のモデルと、敵の弾と同じ板と丸い絵の光）。モデルが見つからなければ例外にする
+    Model* bossBulletModel = modelManager->GetNameByModel(kBossBulletModelName);
+    if (bossBulletModel == nullptr) {
+        throw std::runtime_error(std::string("boss bullet model not found: ") + kBossBulletModelName);
+    }
+    bossBulletPool_ = std::make_unique<BossBulletPool>(bossBulletModel, whiteTextureHandle, bulletPlateModel, bulletTextureHandle);
+
+    // 中ボスのレーザーと予告（敵の弾と同じ板に、四角い帯にするため白いテクスチャを貼る）
+    bossLaserPool_ = std::make_unique<BossLaserPool>(bulletPlateModel, whiteTextureHandle);
+
+    // 白く光る残り時間は全ての行で0から始める
+    hitFlashTimers_.assign(pools_.size(), 0.0f);
+
     drawTransform_.Initialize({ {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} });
     iceMaterial_.GetMaterialData()->color = shellColor_;
 
@@ -94,6 +119,7 @@ void EnemyManager::RegisterDebugParameters() {
     const std::string kIceGroup = "Ice";
     const std::string kWallGroup = "Wall";
     const std::string kGlowGroup = "Glow";
+    const std::string kBossGroup = "Boss";
 
     debugParam_ = std::make_unique<DebugParameter>("Enemy");
 
@@ -117,6 +143,10 @@ void EnemyManager::RegisterDebugParameters() {
     debugParam_->Register("glowScale", glowScale_, 1, kGlowGroup);
     debugParam_->Register("glowHeight", glowHeight_, 2, kGlowGroup);
 
+    // 中ボスの凍りの見せ方（保存済みのJSONにキーがなければ、ここの初期値が使われる）
+    debugParam_->Register("shellGrowStart", shellGrowStart_, 0, kBossGroup);
+    debugParam_->Register("hitFlashTime", hitFlashTime_, 1, kBossGroup);
+
     // 本体の動き（行ごと）
     RegisterMotionParameters();
 
@@ -134,6 +164,7 @@ void EnemyManager::RegisterMotionParameters() {
     constexpr float kChaseBobAmount = 0.06f; // 迫る敵の縦の揺れの量
     constexpr float kChaseBobSpeed = 7.0f;  // 迫る敵の縦の揺れの速さ（ラジアン/秒）
     constexpr float kFastRollSpeed = 2.5f;  // 速い敵の前後の軸まわりの転がる速さ（ラジアン/秒）
+    constexpr float kBossSpinSpeed = 0.5f;  // 中ボスと大ボスのY軸まわりの回る速さ（ラジアン/秒。ゆっくり）
 
     // 登録した参照が無効にならないよう、ここで大きさを決めて以後は変えない
     motionParams_.assign(definitions_.size(), EnemyMotionParam{});
@@ -146,6 +177,9 @@ void EnemyManager::RegisterMotionParameters() {
             param.bobSpeed = kChaseBobSpeed;
         } else if (id == kFastId) {
             param.rollSpeed = kFastRollSpeed;
+        } else if (EnemyDefinitionIO::IsBossKind(definitions_[i].kind)) {
+            // 中ボスの行は名前ではなく種類で決める（行が多く、名前はユーザーが足し引きするため）
+            param.spinSpeed = kBossSpinSpeed;
         }
 
         // 保存済みのJSONにキーがなければ、ここの初期値が使われる
@@ -244,6 +278,8 @@ void EnemyManager::Update() {
         iceMaterial_.GetMaterialData()->color = shellColor_;
     }
     bulletPool_->ApplyDebugParameters();
+    bossBulletPool_->ApplyDebugParameters();
+    bossLaserPool_->ApplyDebugParameters();
 }
 
 void EnemyManager::DebugUpdate() {
@@ -272,9 +308,12 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     CollectActiveEnemies();
     grid_.Rebuild(active_);
 
+    // 中ボスのレーザーは毎フレーム出し直すので、行動の前に前のフレームの分を消す
+    bossLaserPool_->BeginFrame(input.playerPosition, input.playerRadius);
     UpdateEnemyBehaviors(input, deltaTime);
     // 凍結はこのフレームの行動の後の状態で見る（凍っている間は動きを進めない）
     UpdateMotions(deltaTime);
+    UpdateHitFlash(deltaTime);
 
     if (enableEnemyWall_) {
         ResolveWalls(input, deltaTime);
@@ -288,6 +327,12 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     bulletPool_->Update(deltaTime, input.fieldRadius);
     int32_t bulletDamage = bulletPool_->HitPlayer(input.playerPosition, input.playerRadius);
     output.damage = (std::max)(output.damage, bulletDamage);
+
+    // 中ボスの弾とレーザーも同じく、受けるダメージの最大の値にまとめる
+    bossBulletPool_->Update(deltaTime, input.fieldRadius);
+    int32_t bossBulletDamage = bossBulletPool_->HitPlayer(input.playerPosition, input.playerRadius);
+    output.damage = (std::max)(output.damage, bossBulletDamage);
+    output.damage = (std::max)(output.damage, bossLaserPool_->GetDamage());
     return output;
 }
 
@@ -337,6 +382,11 @@ void EnemyManager::SetSpawnRule(const EnemySpawnRule& rule) {
 
     // 敵のIDを種類の番号へ変換する。ルールに書いていない種類は重み0
     for (size_t i = 0; i < definitions_.size(); ++i) {
+        // 中ボスはランダムな出現の抽選から外す（SpawnBossでだけ出す）
+        if (EnemyDefinitionIO::IsBossKind(definitions_[i].kind)) {
+            spawnWeights_[i] = 0.0f;
+            continue;
+        }
         std::map<std::string, float>::const_iterator it = rule.weights.find(definitions_[i].id);
         spawnWeights_[i] = (it != rule.weights.end()) ? (std::max)(it->second, 0.0f) : 0.0f;
     }
@@ -423,6 +473,8 @@ void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime
     context.deltaTime = deltaTime;
     context.playerPosition = input.playerPosition;
     context.bulletPool = bulletPool_.get();
+    context.bossBulletPool = bossBulletPool_.get();
+    context.bossLaserPool = bossLaserPool_.get();
 
     for (Enemy* enemy : active_) {
         enemy->Update(context);
@@ -468,17 +520,17 @@ void EnemyManager::ShatterEnemy(Enemy* enemy, uint32_t chainId) {
     // 氷の殻の破片を飛ばす
     float scale = enemy->GetVisualScale();
     Vector3 position = enemy->GetPosition();
-    int32_t exp = enemy->GetDefinition()->exp;
+    bool isBoss = EnemyDefinitionIO::IsBossKind(enemy->GetDefinition()->kind);
     enemy->Shatter();
     shatterEffect_->Spawn(position, scale * shellScale_);
 
-    // 撃破を通知する。経験値と連鎖数に使われる
+    // 撃破を通知する。連鎖数と、中ボスならフェーズの進行に使われる
     if (!defeatCallback_) {
         return;
     }
     EnemyDefeatInfo defeat;
     defeat.position = position;
-    defeat.exp = exp;
+    defeat.isBoss = isBoss;
     defeat.chainId = chainId;
     defeatCallback_(defeat);
 }
@@ -514,18 +566,121 @@ bool EnemyManager::GetTargetPosition(const EnemyTarget& target, Vector3& positio
     return true;
 }
 
-ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t chainId, Vector3& position) {
+ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t chainId, uint32_t generation, Vector3& position) {
     if (!GetTargetPosition(target, position)) {
         return ShotHitResult::kNone;
     }
 
-    // 凍っていない敵は1発で凍り、凍っている敵は1発で割れる
-    if (!target.enemy->IsFrozen()) {
-        target.enemy->Freeze(frozenDuration_);
+    // 凍っている敵は、中ボスも含めて1発で割れる
+    if (target.enemy->IsFrozen()) {
+        ShatterEnemy(target.enemy, chainId);
+        return ShotHitResult::kShattered;
+    }
+
+    // 凍っていない中ボスは、分裂弾でだけ凍りが進む
+    if (EnemyDefinitionIO::IsBossKind(target.enemy->GetDefinition()->kind)) {
+        return ApplyBossIceHit(target.enemy, generation);
+    }
+
+    // 中ボス以外は1発で凍る
+    target.enemy->Freeze(frozenDuration_);
+    return ShotHitResult::kFrozen;
+}
+
+ShotHitResult EnemyManager::ApplyBossIceHit(Enemy* enemy, uint32_t generation) {
+    // 自機の弾（段数0）は弾かれる
+    if (generation == 0) {
+        return ShotHitResult::kDeflected;
+    }
+
+    // 分裂弾は凍りを1つ進め、本体を白く光らせる
+    enemy->AddIceProgress();
+    hitFlashTimers_[GetPoolIndex(*enemy)] = hitFlashTime_;
+
+    // 閾値に届いたら凍らせる。凍った後はほかの敵と同じく1発で割れる
+    if (enemy->GetIceProgress() >= GetIceThresholdCount(*enemy->GetDefinition())) {
+        enemy->Freeze(frozenDuration_);
         return ShotHitResult::kFrozen;
     }
-    ShatterEnemy(target.enemy, chainId);
-    return ShotHitResult::kShattered;
+    return ShotHitResult::kIceProgressed;
+}
+
+int32_t EnemyManager::GetIceThresholdCount(const EnemyDefinition& definition) {
+    return (std::max)(static_cast<int32_t>(std::ceil(definition.iceThreshold)), 1);
+}
+
+size_t EnemyManager::GetPoolIndex(const Enemy& enemy) const {
+    // 個体はdefinitions_の要素を指すので、先頭からの距離が行の番号になる
+    return static_cast<size_t>(enemy.GetDefinition() - definitions_.data());
+}
+
+void EnemyManager::UpdateHitFlash(float deltaTime) {
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        if (!EnemyDefinitionIO::IsBossKind(definitions_[poolIndex].kind)) {
+            continue;
+        }
+
+        // 残り時間がある間は白、尽きたら行の色へ戻す
+        float& timer = hitFlashTimers_[poolIndex];
+        timer = (std::max)(timer - deltaTime, 0.0f);
+        Vector4 color = (timer > 0.0f) ? kHitFlashColor : definitions_[poolIndex].color;
+        for (Material& material : pools_[poolIndex].visual->materials) {
+            material.GetMaterialData()->color = color;
+        }
+    }
+}
+
+float EnemyManager::CalculateShellGrowth(const Enemy& enemy) const {
+    // 1発目で育ち始めの倍率、閾値（凍ったとき）で1になるよう、間を等しく分ける
+    int32_t threshold = GetIceThresholdCount(*enemy.GetDefinition());
+    if (threshold <= 1) {
+        return 1.0f;
+    }
+    float t = static_cast<float>(enemy.GetIceProgress() - 1) / static_cast<float>(threshold - 1);
+    t = std::clamp(t, 0.0f, 1.0f);
+    return shellGrowStart_ + (1.0f - shellGrowStart_) * t;
+}
+
+bool EnemyManager::SpawnBoss(const std::string& id, const Vector3& playerPosition, float fieldRadius) {
+    for (size_t poolIndex = 0; poolIndex < definitions_.size(); ++poolIndex) {
+        const EnemyDefinition& def = definitions_[poolIndex];
+        if (def.id != id) {
+            continue;
+        }
+
+        // 中ボスの種類でない行は出さない（フェーズ表の検証で弾いている）
+        if (!EnemyDefinitionIO::IsBossKind(def.kind)) {
+            return false;
+        }
+        Enemy* enemy = AcquireEnemy(pools_[poolIndex]);
+        if (enemy == nullptr) {
+            return false;
+        }
+
+        // 雑魚と同じく、体がはみ出さない範囲で自機から離れた位置に出す
+        float limit = (std::max)(fieldRadius - def.radius, 0.0f);
+        Vector3 position = DecideSpawnPosition(playerPosition, limit);
+        enemy->Spawn(&def, position, ++spawnCounter_);
+        hitFlashTimers_[poolIndex] = 0.0f;
+        return true;
+    }
+    return false;
+}
+
+void EnemyManager::RemoveBosses() {
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        if (!EnemyDefinitionIO::IsBossKind(definitions_[poolIndex].kind)) {
+            continue;
+        }
+
+        // 撃破の通知も破片も出さずに、使い終える
+        for (std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
+            if (enemy->IsActive()) {
+                enemy->Shatter();
+            }
+        }
+        hitFlashTimers_[poolIndex] = 0.0f;
+    }
 }
 
 void EnemyManager::ResolveWalls(const EnemyInput& input, float deltaTime) {
@@ -696,6 +851,14 @@ void EnemyManager::Draw() {
                 float shellSize = (std::max)(scale * shellScale_ * melt, 0.001f);
                 drawTransform_.SetWorldMatrix(Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, 0.0f, 0.0f }, { shellSize, shellSize, shellSize }));
                 renderQueue_->SubmitRaytracingModel(shellModel_, drawTransform_, &shellRefBuffers_);
+                continue;
+            }
+
+            // 凍る前の中ボスは、凍りの進み具合に合わせて殻を少しずつ育てて、削れ具合を見せる（HPは出さない）
+            if (enemy->GetIceProgress() > 0) {
+                float shellSize = (std::max)(scale * shellScale_ * CalculateShellGrowth(*enemy), 0.001f);
+                drawTransform_.SetWorldMatrix(Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, 0.0f, 0.0f }, { shellSize, shellSize, shellSize }));
+                renderQueue_->SubmitRaytracingModel(shellModel_, drawTransform_, &shellRefBuffers_);
             }
         }
     }
@@ -706,8 +869,10 @@ void EnemyManager::Draw() {
         renderQueue_->SubmitInstancing(glowPlateModel_, glowCount, glowTransforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
     }
 
-    // 敵の弾
+    // 敵の弾、中ボスの弾、中ボスのレーザーと予告
     bulletPool_->Draw(renderQueue_);
+    bossBulletPool_->Draw(renderQueue_);
+    bossLaserPool_->Draw(renderQueue_);
 }
 
 uint32_t EnemyManager::BuildGlowInstances() {

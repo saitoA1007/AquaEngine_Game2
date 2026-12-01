@@ -17,11 +17,30 @@ namespace {
         }
         return node.at(key).get<T>();
     }
+
+    /// <summary>
+    /// 全方位の中ボスが必須とする追加の値の名前。
+    /// </summary>
+    std::vector<std::string> GetRadialBossExtraNames() {
+        return { "fireInterval", "bulletCount", "bulletSpeed", "bulletRange", "bulletDamage" };
+    }
+
+    /// <summary>
+    /// レーザーの中ボスが必須とする追加の値の名前。
+    /// </summary>
+    std::vector<std::string> GetLaserBossExtraNames() {
+        return { "keepDistance", "orbitSpeed", "attackInterval", "chargeTime", "fireTime", "laserWidth", "laserLength", "laserDamage" };
+    }
 }
 
 const std::vector<std::string>& EnemyDefinitionIO::GetKnownKinds() {
-    static const std::vector<std::string> kKinds = { "Chase", "Shooter" };
+    static const std::vector<std::string> kKinds = { "Chase", "Shooter", "BossRadial", "BossLaser", "BossFinal" };
     return kKinds;
+}
+
+bool EnemyDefinitionIO::IsBossKind(const std::string& kind) {
+    const std::string kBossPrefix = "Boss";
+    return kind.compare(0, kBossPrefix.size(), kBossPrefix) == 0;
 }
 
 std::vector<std::string> EnemyDefinitionIO::GetRequiredExtraNames(const std::string& kind) {
@@ -32,6 +51,21 @@ std::vector<std::string> EnemyDefinitionIO::GetRequiredExtraNames(const std::str
     // 射撃の敵は、発射の間隔、弾の速さ・射程・ダメージ、自機と保つ距離を持つ
     if (kind == "Shooter") {
         return { "fireInterval", "bulletSpeed", "bulletRange", "shotDamage", "keepDistance" };
+    }
+    // 全方位の中ボスは、発射の間隔、1回の弾の数、弾の速さ・射程・ダメージを持つ
+    if (kind == "BossRadial") {
+        return GetRadialBossExtraNames();
+    }
+    // レーザーの中ボスは、保つ距離、回る速さ、攻撃の間隔、予告と発射の時間、レーザーの太さ・長さ・ダメージを持つ
+    if (kind == "BossLaser") {
+        return GetLaserBossExtraNames();
+    }
+    // 大ボスは全方位とレーザーを交互に使うので、両方の値を持つ
+    if (kind == "BossFinal") {
+        std::vector<std::string> names = GetRadialBossExtraNames();
+        std::vector<std::string> laserNames = GetLaserBossExtraNames();
+        names.insert(names.end(), laserNames.begin(), laserNames.end());
+        return names;
     }
     return {};
 }
@@ -99,7 +133,6 @@ std::vector<EnemyDefinition> EnemyDefinitionIO::Load(const std::string& filePath
         def.moveSpeed = ReadRequired<float>(row, "moveSpeed", def.id);
         def.iceThreshold = ReadRequired<float>(row, "iceThreshold", def.id);
         def.contactDamage = ReadRequired<int32_t>(row, "contactDamage", def.id);
-        def.exp = ReadRequired<int32_t>(row, "exp", def.id);
         def.iceShardCount = ReadRequired<int32_t>(row, "iceShardCount", def.id);
         def.breakCount = ReadRequired<int32_t>(row, "breakCount", def.id);
         def.poolSize = ReadRequired<int32_t>(row, "poolSize", def.id);
@@ -136,7 +169,6 @@ void EnemyDefinitionIO::Save(const std::string& filePath, const std::vector<Enem
         row["moveSpeed"] = def.moveSpeed;
         row["iceThreshold"] = def.iceThreshold;
         row["contactDamage"] = def.contactDamage;
-        row["exp"] = def.exp;
         row["iceShardCount"] = def.iceShardCount;
         row["breakCount"] = def.breakCount;
         row["poolSize"] = def.poolSize;

@@ -18,6 +18,7 @@
 /// 自機の弾。事前に確保した弾を使い回し、移動・消滅・敵との当たり・分裂・描画を行う。
 /// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを中心にした扇形の分裂弾が出る。
 /// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに増え（調整値で2倍の2、4、8…か、+1の2、3、4…を選ぶ）、上限で止まる。扇の全体の角度にも上限がある。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
+/// 凍っていない中ボスに自機の弾（段数0）が当たると、弾は小さく砕けて消え、分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
 /// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
@@ -35,7 +36,8 @@ public:
     /// <param name="glowTextureHandle">光のにじみの丸い絵のテクスチャ（circle.png）</param>
     /// <param name="enemyManager">当たりを調べる先。GameObjectManagerが所有し、シーン終了まで有効。</param>
     /// <param name="camera">画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
-    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera);
+    /// <param name="shatterEffect">弾が中ボスに弾かれたときの小さな破片を出す先。GameObjectManagerが所有し、シーン終了まで有効。</param>
+    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera, ShatterEffectManager* shatterEffect);
     ~PlayerShotManager() override = default;
 
     /// <summary>
@@ -204,6 +206,7 @@ private:
 
     // 調整値（当たり）
     float hitRadius_ = 0.15f;       // 弾の当たりの半径
+    float deflectShardScale_ = 0.3f; // 自機の弾が中ボスに弾かれたときの破片の大きさ（破片の殻の半径）
 
     // 調整値（画面）
     float screenMargin_ = 0.0f;     // 画面の縁から、弾を消す位置までの距離（px。正で画面の外側へ広げる）
@@ -236,6 +239,7 @@ private:
     GameEngine::Model* model_ = nullptr;            // つららのモデル
     GameEngine::Model* glowPlateModel_ = nullptr;   // 光のにじみの板のモデル
     EnemyManager* enemyManager_ = nullptr;
+    ShatterEffectManager* shatterEffect_ = nullptr; // 弾かれたときの小さな破片
     const GameEngine::Camera* camera_ = nullptr;    // 画面の外かを調べるカメラ
     std::function<void()> hitCallback_;             // 命中の通知先（GameSceneが設定する）
     std::function<void(const Vector3&)> splitCallback_; // 分裂の通知先（GameSceneが設定する）

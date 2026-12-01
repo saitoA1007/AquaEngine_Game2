@@ -2,6 +2,8 @@
 #include "Vector3.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
 #include "Application/Game/Enemy/EnemyBulletPool.h"
+#include "Application/Game/Enemy/BossBulletPool.h"
+#include "Application/Game/Enemy/BossLaserPool.h"
 
 /// <summary>
 /// 敵の状態。
@@ -18,6 +20,8 @@ struct EnemyContext {
     float deltaTime = 0.0f;                          // 経過時間（秒）
     Vector3 playerPosition = { 0.0f, 0.0f, 0.0f };   // プレイヤーの位置
     EnemyBulletPool* bulletPool = nullptr;           // 弾を撃つ先（EnemyManagerが所有する）
+    BossBulletPool* bossBulletPool = nullptr;        // 中ボスの弾を撃つ先（EnemyManagerが所有する）
+    BossLaserPool* bossLaserPool = nullptr;          // 中ボスのレーザーと予告を出す先（EnemyManagerが所有する）
 };
 
 /// <summary>
@@ -73,6 +77,16 @@ public:
     /// 凍結の残り時間を取得する（秒。凍っていなければ0）。解放前の溶ける表現に使う。
     /// </summary>
     float GetFrozenTimeRemaining() const { return state_ == EnemyState::kFrozen ? frozenTimer_ : 0.0f; }
+
+    /// <summary>
+    /// 凍りの進み具合（凍る前に当たった分裂弾の数）を1つ進める。中ボスだけがEnemyManagerから呼ばれる。
+    /// </summary>
+    void AddIceProgress() { ++iceProgress_; }
+
+    /// <summary>
+    /// 凍りの進み具合（凍る前に当たった分裂弾の数）を取得する。出現時と、凍ったまま割れずに解けたときに0へ戻る。
+    /// </summary>
+    int32_t GetIceProgress() const { return iceProgress_; }
 
     const Vector3& GetPosition() const { return position_; }
     float GetRadius() const { return definition_->radius; }
@@ -158,4 +172,5 @@ private:
     float facingYaw_ = 0.0f;               // 見た目の向き（Y軸まわり。ラジアン）
     bool isFacingSet_ = false;             // このフレームの向きを派生クラスが指定したか
     int32_t wallSense_ = 0;                // 壁を回り込む向き
+    int32_t iceProgress_ = 0;              // 凍りの進み具合（凍る前に当たった分裂弾の数。中ボスだけが使う）
 };

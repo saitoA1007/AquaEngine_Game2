@@ -8,10 +8,10 @@
 #include <stdexcept>
 using namespace GameEngine;
 
-PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera)
-    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager), camera_(camera) {
-    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr || camera_ == nullptr) {
-        throw std::runtime_error("PlayerShotManager: model, enemy manager or camera is null");
+PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera, ShatterEffectManager* shatterEffect)
+    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager), shatterEffect_(shatterEffect), camera_(camera) {
+    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr || camera_ == nullptr || shatterEffect_ == nullptr) {
+        throw std::runtime_error("PlayerShotManager: model, enemy manager, camera or shatter effect is null");
     }
 
     // 弾は上限まで事前に確保し、撃つたびに確保しない
@@ -56,6 +56,7 @@ void PlayerShotManager::RegisterDebugParameters() {
 
     // 当たり
     debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
+    debugParam_->Register("deflectShardScale", deflectShardScale_, 1, kHitGroup);
 
     // 見た目
     debugParam_->Register("scale", scale_, 0, kViewGroup);
@@ -200,13 +201,19 @@ void PlayerShotManager::HitEnemy(Shot& shot) {
     }
 
     Vector3 enemyPosition;
-    ShotHitResult result = enemyManager_->ApplyShotHit(*nearest, shot.chainId, enemyPosition);
+    ShotHitResult result = enemyManager_->ApplyShotHit(*nearest, shot.chainId, shot.generation, enemyPosition);
     if (result == ShotHitResult::kNone) {
         return;
     }
 
     // 当たった弾は消える
     shot.isActive = false;
+
+    // 中ボスに弾かれた弾は、当たった位置で小さく砕ける。分裂も命中の通知（振動）もしない
+    if (result == ShotHitResult::kDeflected) {
+        shatterEffect_->Spawn(shot.position, deflectShardScale_);
+        return;
+    }
     if (result == ShotHitResult::kShattered) {
         splits_.push_back({ enemyPosition, shot.direction, shot.chainId, shot.generation });
     }

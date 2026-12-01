@@ -48,10 +48,11 @@ public:
     /// </summary>
     /// <param name="modelManager">モデル取得用。コンストラクタの間だけ使い、保持しない。</param>
     /// <param name="fieldRadius">グリッドの範囲を決めるフィールド半径</param>
-    /// <param name="bulletTextureHandle">敵の弾と敵の光の板に使う丸い絵のテクスチャのハンドル</param>
+    /// <param name="bulletTextureHandle">敵の弾と敵の光の板と中ボスの弾の光の板に使う丸い絵のテクスチャのハンドル</param>
+    /// <param name="whiteTextureHandle">中ボスの弾のモデルとレーザーの帯に使う白いテクスチャのハンドル</param>
     /// <param name="glowPlateModel">敵の光の板に使うXZ平面のモデル。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="shatterEffect">砕けた位置を伝える先。シーンが所有し、このオブジェクトより長く生存する。</param>
-    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, GameEngine::Model* glowPlateModel, ShatterEffectManager* shatterEffect);
+    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, ShatterEffectManager* shatterEffect);
     ~EnemyManager() override = default;
 
     /// <summary>
@@ -117,14 +118,63 @@ public:
     bool GetTargetPosition(const EnemyTarget& target, Vector3& position) const;
 
     /// <summary>
-    /// 自機の弾が当たった処理。凍っていない敵は凍らせ、凍っている敵は割って撃破する（破片を飛ばし、撃破を通知する）。
-    /// 敵一覧のiceThresholdとbreakCountは、段階1では参照しない（凍るのも割れるのも1発。ボスで使う可能性があるため項目は残す）。
+    /// 自機の弾が当たった処理。凍っている敵は割って撃破する（破片を飛ばし、撃破を通知する）。
+    /// 凍っていない敵は、中ボス以外は1発で凍らせる。中ボス（種類がBoss…）は、自機の弾（段数0）なら弾き、
+    /// 分裂弾（段数1以上）なら凍りを1つ進めて白く光らせ、iceThresholdに届いたら凍らせる。敵一覧のbreakCountは参照しない（割れるのは1発）。
     /// </summary>
     /// <param name="target">当たった標的</param>
     /// <param name="chainId">発射元の自機の弾のID。撃破の通知に添える</param>
+    /// <param name="generation">当たった弾の段数（自機の弾は0、分裂弾は1以上）</param>
     /// <param name="position">当たった敵の中心。標的が無効なら変えない</param>
     /// <returns>当てた結果</returns>
-    ShotHitResult ApplyShotHit(const EnemyTarget& target, uint32_t chainId, Vector3& position);
+    ShotHitResult ApplyShotHit(const EnemyTarget& target, uint32_t chainId, uint32_t generation, Vector3& position);
+
+    /// <summary>
+    /// 中ボスを1体出す。出現位置は雑魚と同じ決め方。出ている中ボスの数は数えない（呼ぶ側が1体ずつ出す）。
+    /// </summary>
+    /// <param name="id">敵一覧の中ボスの行のID（種類がBoss…）</param>
+    /// <param name="playerPosition">自機の位置（XZを使う）</param>
+    /// <param name="fieldRadius">フィールドの半径（中心は原点）</param>
+    /// <returns>出せたらtrue。IDがない、中ボスの種類でない、プールに空きがないときはfalse</returns>
+    bool SpawnBoss(const std::string& id, const Vector3& playerPosition, float fieldRadius);
+
+    /// <summary>
+    /// 出ている中ボスを全て消す（デバッグのフェーズの飛び先用）。撃破の通知も破片も出さない。
+    /// </summary>
+    void RemoveBosses();
+
+private:
+    /// <summary>
+    /// 凍っていない中ボスに弾が当たった処理。自機の弾は弾き、分裂弾は凍りを進めて白く光らせ、閾値に届いたら凍らせる。
+    /// </summary>
+    /// <param name="enemy">当たった中ボス（凍っていないこと）</param>
+    /// <param name="generation">当たった弾の段数</param>
+    /// <returns>当てた結果（弾かれた、凍りが進んだ、凍らせた）</returns>
+    ShotHitResult ApplyBossIceHit(Enemy* enemy, uint32_t generation);
+
+    /// <summary>
+    /// 中ボスが凍るまでに当てる分裂弾の数を求める（敵一覧のiceThresholdを切り上げ、1未満は1）。
+    /// </summary>
+    static int32_t GetIceThresholdCount(const EnemyDefinition& definition);
+
+    /// <summary>
+    /// 敵の行の番号（pools_とdefinitions_の並び）を求める。
+    /// </summary>
+    size_t GetPoolIndex(const Enemy& enemy) const;
+
+    /// <summary>
+    /// 分裂弾が当たった直後の白い光の残り時間をゲーム時間で減らし、中ボスの種類のマテリアルの色へ反映する。
+    /// 中ボスはプール1体なので、種類のマテリアルの色を変えてよい。
+    /// </summary>
+    /// <param name="deltaTime">ゲーム時間の経過（秒）</param>
+    void UpdateHitFlash(float deltaTime);
+
+    /// <summary>
+    /// 凍る前で凍りの進み具合が0より大きい中ボスの、育ちかけの殻の大きさの倍率を求める（凍ったときの殻に対する倍率）。
+    /// 1発目でshellGrowStart_、閾値に届いたとき（凍ったとき）に1になる。
+    /// </summary>
+    /// <param name="enemy">中ボス</param>
+    float CalculateShellGrowth(const Enemy& enemy) const;
 
 private:
     /// <summary>
@@ -285,6 +335,8 @@ private:
     float glowScale_ = 2.5f;         // 光の板の半径（見た目の大きさに対する倍率）
     float glowHeight_ = 0.3f;        // 光の板の高さ（敵の位置からのずらし。仮。体の中心0.4より少し下）
     std::vector<EnemyMotionParam> motionParams_; // 敵一覧の行ごとの本体の動き（definitions_と同じ並び。登録後は大きさを変えない）
+    float shellGrowStart_ = 0.75f;   // 中ボスの凍りの進み具合が1発目のときの殻の大きさ（凍ったときの殻に対する倍率）
+    float hitFlashTime_ = 0.08f;     // 中ボスに分裂弾が当たったときに白く光る時間（秒）
 
     // 定数
     static constexpr float kGridCellSize = 2.0f;     // グリッドのセルの一辺
@@ -294,6 +346,8 @@ private:
     static constexpr int32_t kMaxSpawnAttempts = 16; // 出現の向きと距離を選び直す上限回数
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
+    inline static const char* kBossBulletModelName = "bossBullet.gltf"; // 中ボスの弾（火の玉+尾）のモデル名
+    inline static const Vector4 kHitFlashColor = { 1.0f, 1.0f, 1.0f, 1.0f }; // 中ボスに分裂弾が当たったときの本体の色（白）
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 光の板を加算で描くパス
     static constexpr float kGoldenAngle = 2.39996323f; // 枠の番号ごとに動きの角度をずらす量（黄金角。ラジアン）
 
@@ -314,6 +368,9 @@ private:
     std::function<void(const EnemyDefeatInfo&)> defeatCallback_; // 撃破の通知先（GameSceneが設定する）
     uint32_t spawnCounter_ = 0;      // 出現させた敵の数（出現ごとの連番の採番に使う）
     std::unique_ptr<EnemyBulletPool> bulletPool_; // 敵の弾（敵へはEnemyContextのポインタで渡す）
+    std::unique_ptr<BossBulletPool> bossBulletPool_; // 中ボスの弾（中ボスへはEnemyContextのポインタで渡す）
+    std::unique_ptr<BossLaserPool> bossLaserPool_;   // 中ボスのレーザーと予告（中ボスへはEnemyContextのポインタで渡す）
+    std::vector<float> hitFlashTimers_; // 行ごとの白く光る残り時間（秒。pools_と同じ並び。中ボスの行だけが使う）
 
     // 描画
     GameEngine::WorldTransform drawTransform_; // 全個体で使い回す（行列は登録時に取り込まれる）

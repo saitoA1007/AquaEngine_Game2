@@ -15,11 +15,11 @@ enum class PhaseType {
 };
 
 /// <summary>
-/// フェーズ表の1行。1つのフェーズの経験値と出現のルールを持つ。
+/// フェーズ表の1行。1つのフェーズの中ボスと、雑魚の出現のルールを持つ。
 /// </summary>
 struct PhaseRow {
-    PhaseType type = PhaseType::kNormal;       // フェーズの種類
-    int32_t expToNext = 10;                    // 次のフェーズまでに必要な経験値（ボスでは使わない）
+    PhaseType type = PhaseType::kNormal;       // フェーズの種類（雑魚の出方の目印。進み方はどの種類も同じ）
+    std::string bossId;                        // このフェーズの始まりに出る中ボス（敵一覧のID。種類がBoss…）。倒すと次のフェーズへ進む
     float spawnInterval = 1.0f;                // スポーンの間隔（秒）
     int32_t spawnPerInterval = 3;              // 1回のスポーンで出そうとする数
     int32_t maxEnemies = 60;                   // フェーズ全体で同時に存在できる敵の最大数

@@ -36,16 +36,16 @@ public:
     /// <summary>
     /// 編集画面を描画する。現在の状態と目安の数字の表示、全フェーズの編集、反映、保存、読み直し、飛び先の指定ができる。
     /// </summary>
-    /// <param name="exp">現在のフェーズで溜めた経験値</param>
     /// <param name="phase">現在のフェーズ</param>
     /// <param name="activeEnemyCount">今いる敵の数</param>
-    void Draw(int32_t exp, int32_t phase, int32_t activeEnemyCount);
+    /// <param name="bossStatus">中ボスの状態の文（待ち中・出現中）</param>
+    void Draw(int32_t phase, int32_t activeEnemyCount, const std::string& bossStatus);
 
 private:
     /// <summary>
-    /// 現在のフェーズと経験値、今いる敵の数、ボスまでの経験値の合計を表示する。
+    /// 現在のフェーズ、中ボスの状態、今いる敵の数を表示する。
     /// </summary>
-    void DrawSummary(int32_t exp, int32_t phase, int32_t activeEnemyCount) const;
+    void DrawSummary(int32_t phase, int32_t activeEnemyCount, const std::string& bossStatus) const;
 
     /// <summary>
     /// Apply、Save、Reloadのボタンと、結果の文を表示する。
@@ -77,9 +77,10 @@ private:
     void DrawTypeCombo(PhaseType& type) const;
 
     /// <summary>
-    /// ボスの行より前のexpToNextを合計する（編集中の写し）。
+    /// 中ボスを、敵一覧の種類がBoss…の行から選ぶ。
     /// </summary>
-    int32_t SumExpToBoss() const;
+    /// <param name="bossId">編集する中ボスのID</param>
+    void DrawBossCombo(std::string& bossId) const;
 
     /// <summary>
     /// 検証して、保存せずに反映する。結果をmessage_へ入れる。

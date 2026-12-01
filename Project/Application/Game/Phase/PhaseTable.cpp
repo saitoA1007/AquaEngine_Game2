@@ -16,6 +16,18 @@ namespace {
         }
         return node.at(key).get<T>();
     }
+
+    /// <summary>
+    /// 敵一覧からIDの行を探す。なければnullptr。
+    /// </summary>
+    const EnemyDefinition* FindDefinition(const std::vector<EnemyDefinition>& definitions, const std::string& id) {
+        for (const EnemyDefinition& def : definitions) {
+            if (def.id == id) {
+                return &def;
+            }
+        }
+        return nullptr;
+    }
 }
 
 const char* PhaseTableIO::ToString(PhaseType type) {
@@ -56,16 +68,10 @@ bool PhaseTableIO::Validate(const PhaseTable& table, const std::vector<EnemyDefi
         const PhaseRow& row = table.phases[i];
         std::string label = "phase " + std::to_string(i + 1) + ": ";
 
-        // 重みのIDが敵一覧に存在すること、重みが0以上であること
+        // 重みのIDが敵一覧に存在すること、重みが0以上であること、中ボスに重みが付いていないこと
         for (const std::pair<const std::string, float>& weight : row.weights) {
-            bool exists = false;
-            for (const EnemyDefinition& def : definitions) {
-                if (def.id == weight.first) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
+            const EnemyDefinition* def = FindDefinition(definitions, weight.first);
+            if (def == nullptr) {
                 error = label + "unknown enemy id in weights: " + weight.first;
                 return false;
             }
@@ -73,10 +79,25 @@ bool PhaseTableIO::Validate(const PhaseTable& table, const std::vector<EnemyDefi
                 error = label + "weight is negative: " + weight.first;
                 return false;
             }
+            if (weight.second > 0.0f && EnemyDefinitionIO::IsBossKind(def->kind)) {
+                error = label + "boss cannot have a spawn weight: " + weight.first;
+                return false;
+            }
         }
 
-        if (row.expToNext < 0 || row.spawnPerInterval < 0 || row.maxEnemies < 0) {
-            error = label + "expToNext, spawnPerInterval and maxEnemies must be 0 or more";
+        // 中ボスのIDが敵一覧に存在し、種類がBoss…であること
+        const EnemyDefinition* boss = FindDefinition(definitions, row.bossId);
+        if (boss == nullptr) {
+            error = label + "unknown enemy id in bossId: " + row.bossId;
+            return false;
+        }
+        if (!EnemyDefinitionIO::IsBossKind(boss->kind)) {
+            error = label + "bossId must be a Boss kind: " + row.bossId;
+            return false;
+        }
+
+        if (row.spawnPerInterval < 0 || row.maxEnemies < 0) {
+            error = label + "spawnPerInterval and maxEnemies must be 0 or more";
             return false;
         }
         if (row.spawnInterval <= 0.0f) {
@@ -108,7 +129,7 @@ PhaseTable PhaseTableIO::Load(const std::string& filePath, const std::vector<Ene
             throw std::runtime_error("PhaseTable.json: unknown type '" + typeName + "' in phase " + std::to_string(rowNumber));
         }
 
-        row.expToNext = ReadRequired<int32_t>(node, "expToNext", rowNumber);
+        row.bossId = ReadRequired<std::string>(node, "bossId", rowNumber);
         row.spawnInterval = ReadRequired<float>(node, "spawnInterval", rowNumber);
         row.spawnPerInterval = ReadRequired<int32_t>(node, "spawnPerInterval", rowNumber);
         row.maxEnemies = ReadRequired<int32_t>(node, "maxEnemies", rowNumber);
@@ -128,7 +149,7 @@ void PhaseTableIO::Save(const std::string& filePath, const PhaseTable& table) {
     for (const PhaseRow& row : table.phases) {
         Json node;
         node["type"] = ToString(row.type);
-        node["expToNext"] = row.expToNext;
+        node["bossId"] = row.bossId;
         node["spawnInterval"] = row.spawnInterval;
         node["spawnPerInterval"] = row.spawnPerInterval;
         node["maxEnemies"] = row.maxEnemies;

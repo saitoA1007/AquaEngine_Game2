@@ -9,12 +9,13 @@ namespace {
     constexpr float kWindowWidth = 960.0f;     // 初めて開くときの画面の幅
     constexpr float kWindowHeight = 420.0f;    // 初めて開くときの画面の高さ
     constexpr float kTypeWidth = 80.0f;        // typeの入力欄の幅
+    constexpr float kBossWidth = 90.0f;        // bossIdの入力欄の幅
     constexpr float kValueWidth = 70.0f;       // 数値の入力欄の幅
 
     // 現在のフェーズの行の背景色
     const ImVec4 kCurrentRowColor = ImVec4(0.20f, 0.45f, 0.75f, 0.65f);
 
-    // 重み以外の列の数（番号、type、expToNext、spawnInterval、spawnPerInterval、maxEnemies、毎秒の数、Jump）
+    // 重み以外の列の数（番号、type、bossId、spawnInterval、spawnPerInterval、maxEnemies、毎秒の数、Jump）
     constexpr int32_t kFixedColumnCount = 8;
 }
 
@@ -62,11 +63,11 @@ void PhaseTableEditor::NotifyApply() const {
     }
 }
 
-void PhaseTableEditor::Draw(int32_t exp, int32_t phase, int32_t activeEnemyCount) {
+void PhaseTableEditor::Draw(int32_t phase, int32_t activeEnemyCount, const std::string& bossStatus) {
     ImGui::SetNextWindowSize(ImVec2(kWindowWidth, kWindowHeight), ImGuiCond_FirstUseEver);
     ImGui::Begin("PhaseTable");
 
-    DrawSummary(exp, phase, activeEnemyCount);
+    DrawSummary(phase, activeEnemyCount, bossStatus);
     ImGui::Separator();
     DrawButtons();
     ImGui::Separator();
@@ -79,21 +80,10 @@ void PhaseTableEditor::Draw(int32_t exp, int32_t phase, int32_t activeEnemyCount
     ImGui::End();
 }
 
-void PhaseTableEditor::DrawSummary(int32_t exp, int32_t phase, int32_t activeEnemyCount) const {
-    ImGui::Text("phase: %d  exp: %d", phase, exp);
+void PhaseTableEditor::DrawSummary(int32_t phase, int32_t activeEnemyCount, const std::string& bossStatus) const {
+    ImGui::Text("phase: %d", phase);
+    ImGui::TextUnformatted(bossStatus.c_str());
     ImGui::Text("active enemies: %d", activeEnemyCount);
-    ImGui::Text("total exp to boss: %d", SumExpToBoss());
-}
-
-int32_t PhaseTableEditor::SumExpToBoss() const {
-    int32_t total = 0;
-    for (const PhaseRow& row : editing_.phases) {
-        if (row.type == PhaseType::kBoss) {
-            break;
-        }
-        total += row.expToNext;
-    }
-    return total;
 }
 
 void PhaseTableEditor::DrawButtons() {
@@ -112,9 +102,16 @@ void PhaseTableEditor::DrawButtons() {
 }
 
 void PhaseTableEditor::DrawTable(int32_t currentPhase) {
-    ImGui::TextUnformatted("enemy id columns are weights (0 = does not spawn)");
+    ImGui::TextUnformatted("enemy id columns are weights (0 = does not spawn). bosses only appear by bossId");
 
-    int32_t columnCount = kFixedColumnCount + static_cast<int32_t>(definitions_.size());
+    // 重みの列は中ボス以外の行だけ
+    int32_t weightColumnCount = 0;
+    for (const EnemyDefinition& def : definitions_) {
+        if (!EnemyDefinitionIO::IsBossKind(def.kind)) {
+            ++weightColumnCount;
+        }
+    }
+    int32_t columnCount = kFixedColumnCount + weightColumnCount;
     ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit
         | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY;
     if (!ImGui::BeginTable("phases", columnCount, flags)) {
@@ -135,11 +132,14 @@ void PhaseTableEditor::SetUpColumns() const {
 
     ImGui::TableSetupColumn("#");
     ImGui::TableSetupColumn("type");
-    ImGui::TableSetupColumn("expToNext");
+    ImGui::TableSetupColumn("bossId");
     ImGui::TableSetupColumn("spawnInterval");
     ImGui::TableSetupColumn("spawnPerInterval");
     ImGui::TableSetupColumn("maxEnemies");
     for (const EnemyDefinition& def : definitions_) {
+        if (EnemyDefinitionIO::IsBossKind(def.kind)) {
+            continue;
+        }
         ImGui::TableSetupColumn(def.id.c_str());
     }
     ImGui::TableSetupColumn("per sec");
@@ -164,8 +164,7 @@ void PhaseTableEditor::DrawRow(int32_t phase, bool isCurrent) {
     DrawTypeCombo(row.type);
 
     ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(kValueWidth);
-    ImGui::DragInt("##expToNext", &row.expToNext, 1.0f, 0, 100000);
+    DrawBossCombo(row.bossId);
 
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(kValueWidth);
@@ -179,8 +178,11 @@ void PhaseTableEditor::DrawRow(int32_t phase, bool isCurrent) {
     ImGui::SetNextItemWidth(kValueWidth);
     ImGui::DragInt("##maxEnemies", &row.maxEnemies, 1.0f, 0, 10000);
 
-    // 重みは敵一覧の全種類を並べる。書いていない種類は0として表示する
+    // 重みは敵一覧の中ボス以外の全種類を並べる。書いていない種類は0として表示する（中ボスは重みを持てない）
     for (const EnemyDefinition& def : definitions_) {
+        if (EnemyDefinitionIO::IsBossKind(def.kind)) {
+            continue;
+        }
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth(kValueWidth);
         ImGui::PushID(def.id.c_str());
@@ -214,6 +216,22 @@ void PhaseTableEditor::DrawTypeCombo(PhaseType& type) const {
     for (PhaseType candidate : kTypes) {
         if (ImGui::Selectable(PhaseTableIO::ToString(candidate), candidate == type)) {
             type = candidate;
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void PhaseTableEditor::DrawBossCombo(std::string& bossId) const {
+    ImGui::SetNextItemWidth(kBossWidth);
+    if (!ImGui::BeginCombo("##bossId", bossId.c_str())) {
+        return;
+    }
+    for (const EnemyDefinition& def : definitions_) {
+        if (!EnemyDefinitionIO::IsBossKind(def.kind)) {
+            continue;
+        }
+        if (ImGui::Selectable(def.id.c_str(), def.id == bossId)) {
+            bossId = def.id;
         }
     }
     ImGui::EndCombo();

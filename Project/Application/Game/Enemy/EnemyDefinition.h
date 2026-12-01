@@ -16,9 +16,8 @@ struct EnemyDefinition {
     float visualScale = 0.4f;                // 見た目の大きさ（球の半径）
     float radius = 0.4f;                     // 当たりの半径
     float moveSpeed = 3.0f;                  // 移動速度（ワールド単位/秒）
-    float iceThreshold = 1.5f;               // 氷ゲージの閾値。段階1では参照しない（凍るのは弾1発。ボスで使う可能性があるため残す）
+    float iceThreshold = 1.5f;               // 中ボス（種類がBoss…）が凍るまでに当てる分裂弾の数（切り上げ。1未満は1）。中ボス以外は参照しない（1発で凍る）
     int32_t contactDamage = 1;               // 接触ダメージ
-    int32_t exp = 1;                         // 倒したときの経験値（B3以降で使う）
     int32_t iceShardCount = 1;               // 落とす氷塊の数。氷塊をなくしたため参照しない（一覧の形式は変えない）
     int32_t breakCount = 1;                  // 倒すのに必要な砕く回数。段階1では参照しない（割れるのは弾1発。ボスで使う可能性があるため残す）
     int32_t poolSize = 100;                  // 事前に確保する個体数（同時に存在できる上限）
@@ -38,6 +37,13 @@ namespace EnemyDefinitionIO {
     /// 実装されている派生クラスの種類名を返す。
     /// </summary>
     const std::vector<std::string>& GetKnownKinds();
+
+    /// <summary>
+    /// 中ボスの種類か（種類名がBossで始まるか）を返す。
+    /// 中ボスはランダムな出現の抽選から外し、分裂弾でしか凍りが進まない。
+    /// </summary>
+    /// <param name="kind">派生クラスの種類名</param>
+    bool IsBossKind(const std::string& kind);
 
     /// <summary>
     /// 種類が必須とする追加の値の名前を返す。

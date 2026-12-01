@@ -267,6 +267,24 @@
     <ClCompile Include="Application\Game\Enemy\ShooterEnemy.cpp">
       <Filter>Application\Game\Enemy</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\BossBulletPool.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\BossLaserPool.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\BossAttacks.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\RadialBossEnemy.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\LaserBossEnemy.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\FinalBossEnemy.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Enemy\Enemy.cpp">
       <Filter>Application\Game\Enemy</Filter>
     </ClCompile>
@@ -903,6 +921,24 @@
       <Filter>Application\Game\Enemy</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Enemy\ShooterEnemy.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\BossBulletPool.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\BossLaserPool.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\BossAttacks.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\RadialBossEnemy.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\LaserBossEnemy.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\FinalBossEnemy.h">
       <Filter>Application\Game\Enemy</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Enemy\Enemy.h">

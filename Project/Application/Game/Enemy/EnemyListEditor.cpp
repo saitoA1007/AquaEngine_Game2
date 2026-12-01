@@ -112,7 +112,6 @@ void EnemyListEditor::DrawRow(EnemyDefinition& definition) {
     ImGui::DragFloat("moveSpeed", &definition.moveSpeed, 0.05f, 0.0f, 50.0f);
     ImGui::DragFloat("iceThreshold", &definition.iceThreshold, 0.05f, 0.0f, 100.0f);
     ImGui::DragInt("contactDamage", &definition.contactDamage, 1.0f, 0, 10);
-    ImGui::DragInt("exp", &definition.exp, 1.0f, 0, 1000);
     ImGui::DragInt("iceShardCount", &definition.iceShardCount, 1.0f, 0, 100);
     ImGui::DragInt("breakCount", &definition.breakCount, 1.0f, 1, 100);
     ImGui::DragInt("poolSize", &definition.poolSize, 1.0f, 0, 10000);

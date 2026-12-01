@@ -15,6 +15,7 @@ void Enemy::Spawn(const EnemyDefinition* definition, const Vector3& position, ui
     state_ = EnemyState::kNormal;
     frozenTimer_ = 0.0f;
     wallSense_ = 0;
+    iceProgress_ = 0;
 
     OnSpawn();
 }
@@ -61,5 +62,8 @@ void Enemy::Freeze(float frozenDuration) {
 void Enemy::Release() {
     state_ = EnemyState::kNormal;
     frozenTimer_ = 0.0f;
+
+    // 凍ったまま割れずに解けたら、凍りの進み具合は最初からやり直す
+    iceProgress_ = 0;
     OnReleased();
 }

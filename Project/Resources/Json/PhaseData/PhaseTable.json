@@ -1,7 +1,7 @@
 {
     "phases": [
         {
-            "expToNext": 10,
+            "bossId": "boss1",
             "maxEnemies": 20,
             "spawnInterval": 1.0,
             "spawnPerInterval": 1,
@@ -13,7 +13,7 @@
             }
         },
         {
-            "expToNext": 20,
+            "bossId": "boss2",
             "maxEnemies": 60,
             "spawnInterval": 1.0,
             "spawnPerInterval": 2,
@@ -25,7 +25,7 @@
             }
         },
         {
-            "expToNext": 30,
+            "bossId": "boss3",
             "maxEnemies": 100,
             "spawnInterval": 0.800000011920929,
             "spawnPerInterval": 2,
@@ -37,7 +37,7 @@
             }
         },
         {
-            "expToNext": 40,
+            "bossId": "boss4",
             "maxEnemies": 100,
             "spawnInterval": 0.699999988079071,
             "spawnPerInterval": 3,
@@ -49,7 +49,7 @@
             }
         },
         {
-            "expToNext": 30,
+            "bossId": "boss5",
             "maxEnemies": 150,
             "spawnInterval": 0.699999988079071,
             "spawnPerInterval": 4,
@@ -61,7 +61,7 @@
             }
         },
         {
-            "expToNext": 100,
+            "bossId": "boss6",
             "maxEnemies": 200,
             "spawnInterval": 0.699999988079071,
             "spawnPerInterval": 10,
@@ -73,7 +73,7 @@
             }
         },
         {
-            "expToNext": 140,
+            "bossId": "boss7",
             "maxEnemies": 300,
             "spawnInterval": 0.6000000238418579,
             "spawnPerInterval": 10,
@@ -85,7 +85,7 @@
             }
         },
         {
-            "expToNext": 200,
+            "bossId": "boss8",
             "maxEnemies": 300,
             "spawnInterval": 0.6000000238418579,
             "spawnPerInterval": 15,
@@ -97,7 +97,7 @@
             }
         },
         {
-            "expToNext": 400,
+            "bossId": "boss9",
             "maxEnemies": 400,
             "spawnInterval": 0.5,
             "spawnPerInterval": 20,
@@ -109,7 +109,7 @@
             }
         },
         {
-            "expToNext": 0,
+            "bossId": "bossFinal",
             "maxEnemies": 40,
             "spawnInterval": 1.0,
             "spawnPerInterval": 2,

@@ -2,8 +2,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 #include "IGameObject.h"
+#include "DebugParameter.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
 #include "Application/Game/Phase/PhaseTable.h"
 #ifdef USE_IMGUI
@@ -11,18 +13,24 @@
 #endif
 
 /// <summary>
-/// 経験値とフェーズを管理する。経験値が必要量を超えると、その場でフェーズが進む。
-/// フェーズ表を持つが、PlayerStats、EnemyManagerは知らない（GameSceneが間をつなぐ）。
-/// 毎フレームの処理は持たない。
+/// フェーズと中ボスの出現を管理する。フェーズの始まりからbossDelay秒後に、そのフェーズの中ボスを出す通知を1回出し、
+/// 中ボスが倒されたら次のフェーズへ進める。最後のフェーズの中ボス（大ボス）が倒されたらクリアの状態にする。
+/// フェーズ表を持つが、EnemyManagerは知らない（GameSceneが間をつなぐ）。
+/// 待ち時間はゲームの時間で数える（ゲームオーバー中は止まる）。
 /// </summary>
 class PhaseDirector : public GameEngine::IGameObject {
 public:
     /// <summary>
-    /// フェーズ表を読み込む。ファイルがない、または検証に失敗したときは例外を投げる。
+    /// フェーズ表を読み込み、1フェーズ目の中ボスの待ち時間を数え始める。ファイルがない、または検証に失敗したときは例外を投げる。
     /// </summary>
-    /// <param name="definitions">重みのIDの検証と編集画面に使う敵一覧。コピーして保持する。</param>
+    /// <param name="definitions">重みと中ボスのIDの検証と編集画面に使う敵一覧。コピーして保持する。</param>
     explicit PhaseDirector(const std::vector<EnemyDefinition>& definitions);
     ~PhaseDirector() override = default;
+
+    /// <summary>
+    /// 調整値を反映し、中ボスを待っている間はゲームの時間で待ち時間を数え、bossDelayに届いたら中ボスを出す通知を出す。
+    /// </summary>
+    void Update() override;
 
     /// <summary>
     /// フェーズ表の編集画面と、現在の状態を表示する。USE_IMGUIのときだけ動く。
@@ -30,16 +38,13 @@ public:
     void DebugUpdate() override;
 
     /// <summary>
-    /// 経験値を足す。そのフェーズの必要量を超えるたびにフェーズを1つ進め、必要量を引く。余りは繰り越す。
-    /// 1回で複数フェーズ分が入ったときは続けて進める。進んだら出現ルールの変更を1回通知し、ボスのフェーズに入ったらボス開始を通知する。
-    /// ボスのフェーズ中は無視する。最終フェーズを超える分は数えない。
+    /// 中ボスが倒されたときに呼ぶ。中ボスが出ている間だけ受け付ける。
+    /// 最後のフェーズならクリアの状態にし、そうでなければ次のフェーズへ進めて、出現ルールの変更を通知し、中ボスの待ち時間を数え直す。
     /// </summary>
-    /// <param name="amount">足す経験値（0以下は無視）</param>
-    void AddExp(int32_t amount);
+    void OnBossDefeated();
 
     /// <summary>
-    /// 指定したフェーズへ飛ぶ（デバッグ用）。経験値は0に戻す。
-    /// 出現ルールの変更とボス開始を通知する。
+    /// 指定したフェーズへ飛ぶ（デバッグ用）。出ている中ボスを消す通知を出し、出現ルールの変更を通知し、中ボスの待ち時間を数え直す。
     /// </summary>
     /// <param name="phase">飛び先のフェーズ番号（1から表の行数まで）</param>
     void JumpToPhase(int32_t phase);
@@ -50,9 +55,9 @@ public:
     int32_t GetPhase() const { return phase_; }
 
     /// <summary>
-    /// 現在のフェーズの経験値の進み具合を0から1で取得する。ボスのフェーズでは1。
+    /// 最後のフェーズの中ボス（大ボス）を倒して、クリアの状態になったかを返す。
     /// </summary>
-    float GetExpRatio() const;
+    bool IsCleared() const { return isCleared_; }
 
     /// <summary>
     /// 現在のフェーズがボーナスかを返す。
@@ -70,10 +75,17 @@ public:
     const PhaseRow& GetCurrentRow() const { return table_.phases[static_cast<size_t>(phase_ - 1)]; }
 
     /// <summary>
-    /// ボスのフェーズに入ったときに呼ぶ関数を設定する。ボスの中身を作る側が使う。
+    /// 中ボスを出すときに呼ぶ関数を設定する。
     /// </summary>
-    /// <param name="callback">ボス開始を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
-    void SetBossStartCallback(const std::function<void()>& callback) { bossStartCallback_ = callback; }
+    /// <param name="callback">中ボスのID（敵一覧の行）を受け取り、出せたらtrueを返す関数。出せなければ次のフレームにまた呼ぶ。
+    /// 呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetBossSpawnCallback(const std::function<bool(const std::string&)>& callback) { bossSpawnCallback_ = callback; }
+
+    /// <summary>
+    /// 出ている中ボスを消すとき（デバッグの飛び先）に呼ぶ関数を設定する。
+    /// </summary>
+    /// <param name="callback">消す処理。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetBossRemoveCallback(const std::function<void()>& callback) { bossRemoveCallback_ = callback; }
 
 #ifdef USE_IMGUI
     /// <summary>
@@ -84,27 +96,58 @@ public:
 #endif
 
     /// <summary>
-    /// 現在のフェーズの出現ルールが変わったとき（編集画面の反映、デバッグの飛び先）に呼ぶ関数を設定する。
-    /// 経験値でフェーズが進んだときにも呼ぶ（1回のAddExpで複数進んでも1回だけ）。
+    /// 現在のフェーズの出現ルールが変わったとき（編集画面の反映、デバッグの飛び先、中ボスを倒して進んだとき）に呼ぶ関数を設定する。
     /// </summary>
     /// <param name="callback">変更を受け取る関数。呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
     void SetRuleChangedCallback(const std::function<void()>& callback) { ruleChangedCallback_ = callback; }
 
 private:
+    // 中ボスの状態
+    enum class BossState {
+        kWaiting,  // フェーズの始まりから、中ボスが出るのを待っている
+        kAppeared, // 中ボスが出ている
+    };
+
     /// <summary>
-    /// 現在のフェーズがボスなら、ボス開始を通知する。
+    /// 調整値をDebugParameterへ登録する。
     /// </summary>
-    void NotifyBossIfNeeded();
+    void RegisterDebugParameters();
+
+    /// <summary>
+    /// 中ボスを待つ状態にし、待ち時間を0から数え直す。
+    /// </summary>
+    void StartBossWait();
+
+    /// <summary>
+    /// 出現ルールの変更を通知する。
+    /// </summary>
+    void NotifyRuleChanged();
+
+#ifdef USE_IMGUI
+    /// <summary>
+    /// 編集画面に出す、中ボスの状態の文を作る。
+    /// </summary>
+    std::string MakeBossStatusText() const;
+#endif
 
 private:
+    // 調整値
+    float bossDelay_ = 3.0f;            // フェーズの始まりから中ボスが出るまで（秒。全フェーズ共通）
+
     // 状態
     PhaseTable table_;                  // 読み込んだフェーズ表（編集画面で反映すると差し替わる）
     int32_t phase_ = 1;                 // 現在のフェーズ（1から）
-    int32_t exp_ = 0;                   // 現在のフェーズで溜めた経験値
+    BossState bossState_ = BossState::kWaiting;
+    float bossTimer_ = 0.0f;            // 中ボスを待ち始めてからの時間（秒。ゲームの時間）
+    bool isCleared_ = false;            // 最後のフェーズの中ボスを倒したか
 
     // 通知先（所有しない）
-    std::function<void()> bossStartCallback_;
+    std::function<bool(const std::string&)> bossSpawnCallback_;
+    std::function<void()> bossRemoveCallback_;
     std::function<void()> ruleChangedCallback_;
+
+    // 調整値の機能
+    std::unique_ptr<GameEngine::DebugParameter> debugParam_;
 
 #ifdef USE_IMGUI
     // フェーズ表の編集画面

@@ -242,26 +242,32 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 分裂の閃光（エフェクトエディタで作るSplitFlash。アセットがなければ何も出さない）
 	splitFlashEffect_ = gameObjectManager_->AddObject<SplitFlashEffect>(effectsManager_);
 
-	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う
-	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, planeXZModel_, shatterEffect_);
+	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う。中ボスの弾のモデルとレーザーの帯は白いテクスチャを使う
+	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, whiteTextureHandle_, planeXZModel_, shatterEffect_);
 
-	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる
-	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera());
+	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる。中ボスに弾かれたときは破片を小さく出す
+	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera(), shatterEffect_);
 	player_->SetShotCallback([this](const Vector3& position, const Vector2& direction) { playerShotManager_->Fire(position, direction); });
 
-	// 経験値とフェーズ（敵一覧を読んだ後に作る）。フェーズの出現ルールの変更を敵へ渡す
+	// フェーズと中ボス（敵一覧を読んだ後に作る）。フェーズの出現ルールの変更を敵へ渡し、中ボスを出す・消す
 	phaseDirector_ = gameObjectManager_->AddObject<PhaseDirector>(enemyManager_->GetDefinitions());
 	phaseDirector_->SetRuleChangedCallback([this]() { ApplySpawnRule(); });
+	phaseDirector_->SetBossSpawnCallback([this](const std::string& bossId) {
+		return enemyManager_->SpawnBoss(bossId, player_->GetPosition(), field_->GetRadius());
+		});
+	phaseDirector_->SetBossRemoveCallback([this]() { enemyManager_->RemoveBosses(); });
 	ApplySpawnRule();
 
 	// アイテム（プレイヤーと敵より後に作る）。正八面体はHPアイコンの核と同じモデルを使う
 	itemManager_ = gameObjectManager_->AddObject<ItemManager>(player_, gameCamera_->GetCamera(), fontManager_, hpHudModels_.core);
 
-	// 撃破の通知で、経験値を足し、連鎖数を数え、アイテムを落とす
+	// 撃破の通知で、連鎖数を数え、アイテムを落とし、中ボスならフェーズを進める
 	enemyManager_->SetDefeatCallback([this](const EnemyDefeatInfo& info) {
-		phaseDirector_->AddExp(info.exp);
 		comboPopupView_->AddHit(info.chainId, info.position);
 		itemManager_->TryDrop(info.position);
+		if (info.isBoss) {
+			phaseDirector_->OnBossDefeated();
+		}
 		});
 
 	// 弾が敵に命中するたびに振動させる
@@ -317,8 +323,8 @@ void GameScene::CheckGameEnd() {
 		return;
 	}
 
-	// 仮のクリア。ボスのフェーズに入ったらクリアにする。ボスができたら、この判定を「ボス撃破」に差し替える
-	if (phaseDirector_->IsBossPhase()) {
+	// 最後のフェーズの大ボスを倒したらクリア
+	if (phaseDirector_->IsCleared()) {
 		EndGame(GameEndType::kClear);
 		return;
 	}

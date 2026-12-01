@@ -36,6 +36,8 @@ enum class ShotHitResult {
     kNone,      // 標的がもういない
     kFrozen,    // 凍らせた
     kShattered, // 凍った敵を割って撃破した
+    kDeflected, // 凍っていない中ボスに自機の弾（段数0）が当たり、弾かれた
+    kIceProgressed, // 凍っていない中ボスに分裂弾が当たり、凍りが進んだ（まだ凍っていない）
 };
 
 /// <summary>
@@ -43,6 +45,6 @@ enum class ShotHitResult {
 /// </summary>
 struct EnemyDefeatInfo {
     Vector3 position = { 0.0f, 0.0f, 0.0f }; // 撃破した位置（XZを使う）
-    int32_t exp = 0;                         // 与える経験値（敵一覧のexp）
-    uint32_t chainId = 0;                    // 連鎖数の数え上げに使うID（発射元の自機の弾のID。分裂弾は受け継ぐ）
+    bool isBoss = false;                     // 中ボス（種類がBoss…）を倒したか
+    uint32_t chainId = 0;                   // 連鎖数の数え上げに使うID（発射元の自機の弾のID。分裂弾は受け継ぐ）
 };

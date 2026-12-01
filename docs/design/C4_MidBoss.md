@@ -1,0 +1,170 @@
+# C4 中ボスとフェーズ進行
+
+設計確定: 2026-12-02(設計子c4-midboss-design。ユーザー「確定」)。全段階を1本の実装子でまとめて実装: 2026-12-02(ユーザー「最終段階まで一気に実装したい。モデルもいるのでOpusで。」「開始して」)。
+Debug x64のビルドまで確認。ゲームの起動と、見た目・動き・強さの確認は人間が行う。
+進み方の構造は[ProgressionDesign.md](ProgressionDesign.md)、仕様の正本は[GameSpec.md](GameSpec.md)、炎の敵の作り方は[A12_EnemyFlameModels.md](A12_EnemyFlameModels.md)。
+
+## ユーザーの言葉
+
+- 依頼: 「今は、雑魚敵を倒すと内部的に経験値がたまってフェーズが進む仕組みになっているけど、これを、・フェーズごとに一発で凍らない中ボス的なのがいて、そいつを倒すとフェーズ進行 ・雑魚敵の分裂弾を利用してそのボスをうまく倒して最後のフェーズまで行く みたいな。中ボスは雑魚と違って攻撃をしてくるイメージ。動きは2,3種類くらい作ってパラメーターをフェーズごとに変えて使いまわすかな。」
+- 「出来れば分裂弾でしか削れないようにしたいが、それをどう伝えるかが難しいのが問題です。」「中ボスが出るタイミングはフェーズの最初です。フェーズの数はそのまま。最後は大ボス。とりま中ボスと同じ挙動で仮置きしたい。」「レーザーの敵、拡散弾を撃ってくる敵などちょっと強めの攻撃を放ってくる敵にしたい。HPは表示したくない。炎の敵と見た目はそろえたい。」
+- 凍り方: 「何発か当てると凍るという意味です」(凍った後はほかの敵と同じく1発で割れる)。
+- 弾: 「拡散弾の弾は敵の弾を使わないで。…炎の弾みたいなイメージで新しいモデルを作りたい。扇形じゃなく全方位弾のイメージ。」レーザー: 「予告は細い線ではなくレーザーの太さに合わせて出したい。型3は後で決める」。
+- 間隔: 「1フェーズ目だけ長くするとか必要ないから、共通値にして。」ボーナス: 「挙動的に敵が増えるだけだから通常として扱っていい。」
+- コード設計: 「1 : 項目ごと消して 2 : 推奨通り」。確定: 「確定」。
+- 2026-12-02の追加の決定: レーザーの割り当ては「交互」(奇数フェーズ=全方位、偶数フェーズ=レーザー、大ボスは両方を交互)。中ボスの形は「2段の炎の冠」。炎の弾は「火の玉+尾」。
+
+## 確定した設計
+
+- フェーズ(1〜10のまま)の始まりから`bossDelay`秒(全体で1つ、初期3)後に、そのフェーズの中ボスが出る。中ボスを倒すと次のフェーズへ進む。経験値の仕組みはなくした。
+- フェーズ5と9(Bonus)も同じく中ボスが出る。違うのは雑魚の出方だけ。フェーズ10は大ボス(当面は中ボスの型を大きく固くした仮置き)。大ボスを倒したらクリア。
+- 雑魚は中ボスがいる間もフェーズ表どおり出続ける(分裂弾の元)。フェーズが変わっても出ている雑魚は消さない。
+- 中ボスを削れるのは分裂弾(段数1以上)だけ。自機の弾(段数0)は当たると小さく砕けて消える(弾かれる)。分裂弾が当たると本体が白く光り、氷が付く。
+- 分裂弾を`iceThreshold`発当てると凍る。凍った後は自機の弾・分裂弾どちらでも1発で割れる。当てずにいても進み具合は戻らない。凍ったまま割れずに解けたら進み具合は0に戻る。凍っている時間はほかの敵と同じ。
+- HPは出さない。氷の殻が進み具合に合わせて少しずつ育つことで見せる。
+- 中ボスが割れたときもほかの敵と同じく分裂弾を出す(G4の閃光・振動も出る)。体当たりのダメージもほかの敵と同じ。
+- 攻撃の型: 型1「全方位」(ゆっくり追いながら、間隔ごとに全方位へ弾を撃つ)、型2「レーザー」(距離を保って回り、レーザーと同じ太さの予告を出してから撃つ。初期 予告1秒・発射0.6秒)、型3は後で決める。
+- 割り当て: 奇数フェーズ(boss1,3,5,7,9)は全方位、偶数フェーズ(boss2,4,6,8)はレーザー、大ボス`bossFinal`は両方を交互に使う。
+- 中ボスの弾は雑魚の弾(`EnemyBulletPool`)を使わない。弾を撃つ雑魚の弾は変えない。
+- 見た目: 色は敵と同じ朱色(新しい色を増やさない)。中ボスは炎の敵(A12)と作り方をそろえた「2段の炎の冠」。大ボスは同じモデルを大きくして使う。炎の弾は「火の玉+尾」。
+
+## 実装の構造
+
+方針: 中ボスは今の敵の仕組み(`EnemyManager`と`Enemy`の派生)に乗せた。別のボス管理クラスは作っていない。
+
+### クラス
+
+| 場所 | 内容 |
+| --- | --- |
+| 新`RadialBossEnemy`(種類`BossRadial`) | 型1。`RadialBossAttack`を1つ持つ |
+| 新`LaserBossEnemy`(種類`BossLaser`) | 型2。`LaserBossAttack`を1つ持つ。予告と発射の間は本体をレーザーの向きへ向ける |
+| 新`FinalBossEnemy`(種類`BossFinal`) | 大ボス。両方の型を持ち、全方位で1回撃ったらレーザーへ、レーザーを1回撃ち終えたら全方位へ切り替える。出現したときは全方位から |
+| 新`RadialBossAttack`、`LaserBossAttack`(`BossAttacks.h/.cpp`) | 型ごとの動きと攻撃。中ボス2種と大ボスで同じ処理を使うため、型ごとに1つのクラスへ分けた(派生クラスが持つ。将来用の共通の基底は作っていない) |
+| 新`BossBulletPool` | 中ボスの弾。発射・移動・射程とフィールド外での消去・自機との当たり・描画。`bossBullet.gltf`を進む向きへ向けて描き、下に光の板を敷く。`EnemyManager`が`bulletPool_`と並べて所有する |
+| 新`BossLaserPool` | 中ボスのレーザーと予告の当たりと描画(実装子が決めた持ち主。`EnemyManager`が所有)。中ボスが毎フレーム出したレーザーだけをそのフレームに描くので、凍った・消えた中ボスの予告と発射はその場で消える |
+| `Enemy` | 凍りの進み具合(`iceProgress_`)を持つ。出現時と、凍ったまま解けたとき(`Release`)に0へ戻す。`AddIceProgress`、`GetIceProgress` |
+| `EnemyContext` | `bossBulletPool`と`bossLaserPool`を足した |
+| `EnemyIO.h` | `ShotHitResult`に`kDeflected`(弾かれた)と`kIceProgressed`(凍りが進んだ)を足した。`EnemyDefeatInfo`から`exp`を消し、`isBoss`を足した |
+| `EnemyDefinition` | `exp`を消した。`iceThreshold`を「中ボスが凍るまでの分裂弾の数」に使う(切り上げ。1未満は1)。種類`BossRadial`、`BossLaser`、`BossFinal`と必須の追加の値、`IsBossKind`(種類名が`Boss`で始まるか)を足した |
+| `EnemyManager` | `ApplyShotHit`に弾の段数を足した。`SpawnBoss`(IDで1体出す。出現位置は雑魚と同じ`DecideSpawnPosition`)、`RemoveBosses`(デバッグの飛び先用。通知も破片も出さない)。中ボスはランダムな出現の抽選から外す。殻の育ち、白く光る処理、中ボスの弾とレーザーの更新・描画 |
+| `PlayerShotManager` | `ApplyShotHit`へ段数を渡す。「弾かれた」なら弾を消し、`ShatterEffectManager`で小さい破片を出す。分裂も命中の通知(振動)も出さない。「凍りが進んだ」は今の命中と同じく振動を出す |
+| `PhaseDirector` | 経験値の処理を消した。`Update`で待ち時間を数え、中ボスを出す通知(`SetBossSpawnCallback`。IDを渡し、出せたらtrue)を1回出す。`OnBossDefeated`、`IsCleared`、`SetBossRemoveCallback`。`JumpToPhase`は出ている中ボスを消す通知を出してから飛び、待ち時間を数え直す。`SetBossStartCallback`は使う所がないので消した |
+| `PhaseTable` | `expToNext`を消し、`bossId`を足した。検証を足した(下の「データ」) |
+| `PhaseTableEditor` | 経験値の列と「ボスまでの経験値の合計」を外し、`bossId`の列(敵一覧の`Boss…`の行から選ぶ)を足した。重みの列から中ボスの行を外した。現在のフェーズの表示から経験値を外し、中ボスの状態(待ち中と残り秒・出現中・クリア)を出す |
+| `EnemyListEditor` | `exp`の入力欄を消した |
+| `GameScene` | 撃破の通知で`AddExp`をやめ、中ボスなら`OnBossDefeated`を呼ぶ。中ボスを出す・消す通知をつないだ。`CheckGameEnd`のクリア条件を「`IsBossPhase`」から「`IsCleared`」に変えた。`EnemyManager`へ白いテクスチャ、`PlayerShotManager`へ`ShatterEffectManager`を渡す |
+
+### 当たりの判定の流れ(`EnemyManager::ApplyShotHit`)
+
+1. 標的がもういなければ`kNone`。
+2. 凍っていれば、中ボスも含めて割る(`kShattered`)。撃破の通知に`isBoss`を載せる。
+3. 凍っていない中ボス: 段数0は`kDeflected`。段数1以上は進み具合+1、白く光らせ、閾値に届いたら凍らせて`kFrozen`、届かなければ`kIceProgressed`。
+4. 中ボス以外は今と同じく1発で凍る(`kFrozen`)。
+
+### 見せ方(`EnemyManager::Draw`、`UpdateHitFlash`)
+
+- 殻: 凍る前で進み具合が0より大きい中ボスに、氷の殻を描く。大きさは「見た目の大きさ × `shellScale` × 倍率」。倍率は1発目で`shellGrowStart`、閾値(凍ったとき)で1になるよう、間を等しく分ける(`shellGrowStart + (1 − shellGrowStart) × (発数 − 1) / (閾値 − 1)`)。閾値が1なら1発で凍るので、育つ途中はない。
+- 白く光る: 分裂弾が当たったら、その行の残り時間を`hitFlashTime`にする。残り時間はゲームの時間で減らし、残っている間はその行の種類のマテリアルの色を白にし、尽きたら行の色へ戻す(中ボスはプール1体なので、種類のマテリアルを変えてよい)。
+- A12の回転・揺れの仕組み(`MakeBodyMatrix`、`UpdateMotions`)はそのまま。中ボスの行の初期値は種類で決め、Y軸まわりにゆっくり回す(`spinSpeed` 0.5)。
+
+### 型の動き(実装子が決めた所を含む)
+
+- 型1「全方位」: 自機へ`moveSpeed`で直進して迫る。`fireInterval`ごとに`bulletCount`発を一周に均等に撃つ。**1発目は自機の方向**(実装子の判断。止まっていると当たる)。弾は体の縁から出す。出現時と解放時は間隔を最初から数える。
+- 型2「レーザー」: 保つ距離より遠ければ近づき近ければ離れる(1フレームの量は`moveSpeed`と差の小さい方)、同時に`orbitSpeed`(ラジアン/秒)で自機の周りを回る(回る向きは1つに固定)。`attackInterval`秒回ったら止まり、**予告を始めたときの自機の方向に向きを固定**して`chargeTime`秒予告し、同じ向きで`fireTime`秒撃つ(実装子の判断。予告の間も自機を追うと、発射の瞬間に必ず自機の上にあって避けられないため)。1回の発射で当たるのは1回だけ。予告中は当たらない。凍ったら予告・発射を取りやめ、解放されたら回るところから数え直す。
+- レーザーの形: 根元は中ボスの中心、長さ`laserLength`、太さ`laserWidth`。当たりは、自機の円とレーザーの線分の距離が「自機の半径 + 太さの半分」以下。予告はレーザーと同じ太さ・長さの帯を薄く点滅させ、発射は濃い帯に細い芯を重ねる(どちらも加算の板。`planeXZ.obj`に白いテクスチャ)。
+- 大ボス: 全方位の番は型1の動き、レーザーの番は型2の動き。切り替えると、次の型は間隔を最初から数える。
+
+## データ
+
+### 敵一覧(`Resources/Json/EnemyData/EnemyList.json`)
+
+- 各行の`exp`キーだけを消した(ほかの値は変えていない)。中ボスの行を足した(仮の値。ユーザーが調整する)。
+- 共通: `modelName` `enemyBoss.gltf`、`poolSize` 1、`contactDamage` 1、`moveSpeed` 1.5、色は既存の敵と同じ朱色、`iceShardCount`・`breakCount` 1。
+
+| ID | kind | visualScale / radius | iceThreshold | 追加の値 |
+| --- | --- | --- | --- | --- |
+| boss1 | BossRadial | 1.0 | 8 | bulletCount 12、fireInterval 2.5、bulletSpeed 5 |
+| boss2 | BossLaser | 1.0 | 8 | attackInterval 3.0 |
+| boss3 | BossRadial | 1.0 | 9 | bulletCount 12、fireInterval 2.4、bulletSpeed 5 |
+| boss4 | BossLaser | 1.0 | 10 | attackInterval 2.8 |
+| boss5 | BossRadial | 1.0 | 10 | bulletCount 14、fireInterval 2.3、bulletSpeed 5.5 |
+| boss6 | BossLaser | 1.0 | 11 | attackInterval 2.6 |
+| boss7 | BossRadial | 1.0 | 12 | bulletCount 14、fireInterval 2.2、bulletSpeed 5.5 |
+| boss8 | BossLaser | 1.0 | 13 | attackInterval 2.4 |
+| boss9 | BossRadial | 1.0 | 14 | bulletCount 16、fireInterval 2.0、bulletSpeed 6 |
+| bossFinal | BossFinal | 1.6 | 16 | 全方位はboss9、レーザーはboss8と同じ |
+
+- 全方位の共通: `bulletRange` 16、`bulletDamage` 1。レーザーの共通: `keepDistance` 8、`orbitSpeed` 0.6、`chargeTime` 1.0、`fireTime` 0.6、`laserWidth` 0.8、`laserLength` 20、`laserDamage` 1。後のフェーズほど少しだけ強くした(間隔を短く、弾を多く)。
+- 種類ごとの必須の追加の値: `BossRadial`は`fireInterval`、`bulletCount`、`bulletSpeed`、`bulletRange`、`bulletDamage`。`BossLaser`は`keepDistance`、`orbitSpeed`、`attackInterval`、`chargeTime`、`fireTime`、`laserWidth`、`laserLength`、`laserDamage`。`BossFinal`は両方。
+
+### フェーズ表(`Resources/Json/PhaseData/PhaseTable.json`)
+
+- 各行の`expToNext`を消して`bossId`を足しただけ(1〜9行目は`boss1`〜`boss9`、10行目は`bossFinal`)。`type`(Normal/Bonus/Boss)は残した。
+- 検証: `bossId`が敵一覧にあり種類が`Boss…`であること。`Boss…`の行に正の重みが付いていたらエラー(重み0は許す)。
+
+### 保存済みJSONと`JsonSerializer`の扱い(ソースで確かめた)
+
+- `JsonSerializer::LoadFromFile`はファイルをJSONとして読むだけで、キーの過不足は見ない。キーの扱いは各読み込み関数が決める。
+- `EnemyDefinitionIO::Load`と`PhaseTableIO::Load`は、必要なキーを`ReadRequired`で読み、**足りないキーがあると例外**を投げる(`EnemyManager`・`PhaseDirector`の作成で止まる。編集画面のReloadは例外を受けて「load failed」を出す)。**知らないキー(古い`exp`、`expToNext`など)は読まずに無視**する。保存(`Save`)は知っているキーだけを書くので、知らないキーは保存し直すと消える。`extras`は名前と数値の組をそのまま読み書きする。
+- `DebugParameter`は、保存済みのJSONにキーがなければコードの初期値を使う(既存のコードのコメントと同じ扱い)。今回足した値はどれも保存済みの`Resources/Json/GameData/`のファイルにまだないので、コードの初期値で入る。`Enemy.json`と`GameData/`の保存値は変えていない。
+
+## 調整値(`DebugParameter`)
+
+| グループ / サブグループ | 名前 | 初期値 | 意味 |
+| --- | --- | --- | --- |
+| `Phase` / `Boss` | `bossDelay` | 3.0 | フェーズの始まりから中ボスが出るまで(秒。全フェーズ共通) |
+| `Enemy` / `Boss` | `shellGrowStart` | 0.75 | 進み具合が1発目のときの殻の大きさ(凍ったときの殻に対する倍率) |
+| `Enemy` / `Boss` | `hitFlashTime` | 0.08 | 分裂弾が当たったときに白く光る時間(秒) |
+| `Enemy` / `Motion_<中ボスの行>` | `spinSpeed` | 0.5 | 中ボスのY軸まわりの回る速さ(ラジアン/秒)。ほかの動きは0 |
+| `PlayerShot` / `Hit` | `deflectShardScale` | 0.3 | 自機の弾が弾かれたときの破片の大きさ(破片の殻の半径) |
+| `BossBullet` / `View` | `modelScale` 0.35、`color` (1, 0.38, 0.1, 1)、`glowSize` 1.3、`glowColor` (1, 0.3, 0.08, 0.7)、`height` 0.5、`glowHeight` 0.1 | | 中ボスの弾の見た目(実装子が決めた初期値) |
+| `BossBullet` / `Hit` | `hitRadius` | 0.25 | 中ボスの弾の当たりの半径 |
+| `BossLaser` / `Warn` | `warnColor` (1, 0.3, 0.08, 0.35)、`warnBlinkRate` 6、`warnBlinkMin` 0.3 | | 予告の色(アルファは点滅の上限)、点滅の速さ(回/秒)、いちばん薄いときのアルファの倍率 |
+| `BossLaser` / `Laser` | `laserColor` (1, 0.3, 0.08, 1)、`coreColor` (1, 0.55, 0.3, 1)、`coreWidthRatio` 0.4、`height` 0.3 | | 発射の帯と芯の色、芯の太さの倍率、帯を置く高さ |
+
+- 色はどれも敵の朱色の系統(赤が1、緑と青が小さい)。新しい色の系統は足していない。
+
+## 段階3 モデル
+
+A12と同じ作り方(Blender 5.1.2をCLIで`--background --factory-startup`実行するスクリプト。MCPは使っていない)。共通: 白一色(材質`enemyWhite`)・テクスチャなし・1メッシュ・面は平ら・前はエンジンの+Z(Blenderの-Y)・全体が半径1の球に収まる。glTF 2.0の別ファイル形式。
+
+| 項目 | 中ボス「2段の炎の冠」`enemyBoss` | 炎の弾「火の玉+尾」`bossBullet` |
+| --- | --- | --- |
+| ファイル | `Project/Resources/Models/Enemy/enemyBoss.gltf`、`.bin` | `Project/Resources/Models/Enemy/bossBullet.gltf`、`.bin` |
+| 形 | 正二十面体の核(半径0.5、頂点を1つ真下)+内側の舌5本(5角の円錐、外へ0.32ラジアン倒し、先は内へ反る)+外側の舌8本(4角の円錐、外へ1.05ラジアン倒し、先は上へ反り返る。内側の舌の間に来るよう半歩ずらす) | 正二十面体の核(半径0.42、前寄り)+後ろ(-Z)へ伸びる舌3本(上の1本が長く、2本は前後の軸まわりに±2.2ラジアン。少し外へ開き、外へ反る) |
+| 原点 | 球の中心。底(最下点)はy=-1 | 範囲の中心 |
+| 縮めた倍率 | 0.953(底の点を中心に一様に縮めた) | 1.0 |
+| 範囲(エンジンの座標) | x -0.885〜0.885、y -1.0〜0.735、z -0.885〜0.885 | x -0.456〜0.456、y -0.474〜0.474、z -0.868〜0.868(前の端が核、後ろの端が尾) |
+| 三角形 | 564 | 134 |
+
+- 上から見ると、中ボスは8角の大きな花(内側の5本は上へ盛り上がる)。迫る敵(5角の星)とは角の数と大きさで見分ける。
+- 名前の重なり: 置く前に`Project/Resources`全体で`enemyBoss`・`bossBullet`を含む素材がないことを確かめた。
+- スクリプトの検査(違えば止まる): メッシュ2つ・材質1つ・面がすべて三角形、全頂点が原点から1以内、中ボスの最下点がy=-1、内側5本・外側8本の舌の先がそれぞれ等間隔で、外側が内側より外、弾の前の端が核で後ろの端が尾。書き出したglTFでも、ノード名・メッシュ名、材質`enemyWhite`1つ、`.bin`の名前と存在、テクスチャなし、POSITIONの範囲がBlenderと同じことを確かめた。実行結果(2026-12-02): すべて通った。
+- 中ボスの全行の`modelName`を`enemyBoss.gltf`にした(大ボスは`visualScale` 1.6で大きくする)。弾は`BossBulletPool`が`modelScale`(0.35)を掛け、進む向きへY軸まわりに回して描く。色はインスタンスごとの朱色で、光を使わない材質。
+
+### 作り方と記録、プレビュー画像
+
+共有フォルダ`C:\Users\syobo\AppData\Roaming\Claude\side-session-notes\local_fbf665ad-307c-4cf5-a48d-594c399ca3c5\c4-models\`(リポジトリの外)。
+
+- スクリプト: `build_boss_models.py`。制作元: `sources/bossModels.blend`。書き出し: `exports/`。実行記録: `run_stdout.log`、`run_stderr.log`
+- プレビュー(`preview/`。どれも前+Zを画面の右へ向けている): `boss_1_look_down60_studio.png`(見下ろし60度)、`boss_2_look_down60_unlit.png`、`boss_3_side_studio.png`(真横)、`boss_4_top_unlit.png`(真上)、`bullet_1〜4`(同じ4枚)、`compare_chase_boss_look_down60_studio.png`と`compare_chase_boss_top_unlit.png`(迫る敵0.4倍と中ボスを並べたもの。左が迫る)
+
+## 確かめること(人間)
+
+- 中ボスが各フェーズの始まりの3秒後に出るか。倒すとフェーズが進むか。大ボスを倒すとクリアになるか。
+- 自機の弾が弾かれて分かるか(小さい破片)。分裂弾で白く光り、殻が育って「削れている」「あと少し」が分かるか。
+- 発数(8〜16)、全方位の弾の数・間隔・速さの強さ。
+- 凍ったまま解けたら進み具合が0に戻るか(殻が消える)。
+- デバッグのフェーズの飛び先で中ボスが2体にならないか。リトライ・タイトルへ戻る後に正しく始まるか。
+- 中ボスが割れたときの分裂・閃光・振動。
+- レーザー: 予告で避けられるか、太さ(0.8)・長さ(20)・時間(予告1秒・発射0.6秒)。予告の点滅の見え方。
+- 交互の割り当て(奇数=全方位、偶数=レーザー)。大ボスの攻撃の切り替え(全方位1回→レーザー1回→…)。
+- モデルの見え方: 2段の冠が迫る敵と見分けられるか、大ボス(1.6倍)の大きさ、炎の弾の向き(尾が後ろ)と大きさ、光の板。
+- 中ボスがゆっくり回る(0.5)見え方と、凍ったときの殻(1.4倍)から舌の先が出ないか。
+
+## 未確認のこと
+
+- ゲーム内での動き・見た目・強さはすべて未確認(Debug x64のビルドまで。ゲームは起動していない)。
+- `bossBullet.gltf`と`enemyBoss.gltf`のエンジンでの読み込みは、A12と同じ書き出し形式であることまで。
+- レーザーの帯と予告の加算の見え方、白いテクスチャでの帯の端、Y回転の符号(弾とレーザーの向き)はゲームで見ていない。
+- `RemoveBosses`は中ボスを消すが、飛んでいる中ボスの弾は残す(実装子の判断。デバッグ用のため)。

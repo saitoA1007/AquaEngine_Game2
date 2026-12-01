@@ -1,11 +1,18 @@
 #include "pch.h"
 #include "PhaseDirector.h"
+#include "FPSCounter.h"
 #include <algorithm>
+#include <cstdio>
 using namespace GameEngine;
 
 PhaseDirector::PhaseDirector(const std::vector<EnemyDefinition>& definitions) {
     // フェーズ表を読み込む（不正なら例外）
     table_ = PhaseTableIO::Load(PhaseTableIO::kPhaseTablePath, definitions);
+
+    RegisterDebugParameters();
+
+    // 1フェーズ目の始まりから、中ボスの待ち時間を数える
+    StartBossWait();
 
 #ifdef USE_IMGUI
     editor_ = std::make_unique<PhaseTableEditor>(PhaseTableIO::kPhaseTablePath, definitions);
@@ -13,78 +20,107 @@ PhaseDirector::PhaseDirector(const std::vector<EnemyDefinition>& definitions) {
     // 編集画面で反映（Apply、Save、Reload）されたら、今のフェーズにすぐ反映する
     editor_->SetApplyCallback([this](const PhaseTable& applied) {
         table_ = applied;
-        if (ruleChangedCallback_) {
-            ruleChangedCallback_();
-        }
+        NotifyRuleChanged();
         });
     editor_->SetJumpCallback([this](int32_t phase) { JumpToPhase(phase); });
 #endif
 }
 
+void PhaseDirector::RegisterDebugParameters() {
+    // サブグループ名。ここを書き換えれば登録の全てに反映される
+    const std::string kBossGroup = "Boss";
+
+    debugParam_ = std::make_unique<DebugParameter>("Phase");
+
+    // 中ボス
+    debugParam_->Register("bossDelay", bossDelay_, 0, kBossGroup);
+
+    debugParam_->Apply();
+}
+
+void PhaseDirector::Update() {
+    debugParam_->ApplyIfDirty();
+
+    // 中ボスを待っている間だけ数える。クリア後は出さない
+    if (isCleared_ || bossState_ != BossState::kWaiting) {
+        return;
+    }
+
+    // ゲームの時間で数える（ゲームオーバー中は止まる）
+    bossTimer_ += FpsCounter::GetGameDeltaTime();
+    if (bossTimer_ < bossDelay_) {
+        return;
+    }
+
+    // 出せなかったときは待ったままにして、次のフレームにまた出す
+    if (bossSpawnCallback_ && bossSpawnCallback_(GetCurrentRow().bossId)) {
+        bossState_ = BossState::kAppeared;
+    }
+}
+
 void PhaseDirector::DebugUpdate() {
 #ifdef USE_IMGUI
-    editor_->Draw(exp_, GetPhase(), activeEnemyCount_);
+    editor_->Draw(GetPhase(), activeEnemyCount_, MakeBossStatusText());
 #endif
 }
 
-void PhaseDirector::AddExp(int32_t amount) {
-    // ボスのフェーズ中と、0以下の加算は無視する
-    if (amount <= 0 || IsBossPhase()) {
+void PhaseDirector::OnBossDefeated() {
+    // 中ボスが出ている間だけ受け付ける（飛び先で消した中ボスなどの通知を数えない）
+    if (isCleared_ || bossState_ != BossState::kAppeared) {
         return;
     }
 
+    // 最後のフェーズの中ボス（大ボス）を倒したらクリア
     int32_t maxPhase = static_cast<int32_t>(table_.phases.size());
-    int32_t startPhase = phase_;
-    exp_ += amount;
-
-    // 必要量を超えるたびにフェーズを1つ進める。1回で複数フェーズ分が入っても続けて進める
-    while (phase_ < maxPhase) {
-        const PhaseRow& row = table_.phases[static_cast<size_t>(phase_ - 1)];
-        if (exp_ < row.expToNext) {
-            break;
-        }
-        exp_ -= row.expToNext;
-        ++phase_;
-    }
-
-    // 上限に達したら、それを超える分は数えない
     if (phase_ >= maxPhase) {
-        exp_ = 0;
-    }
-
-    // フェーズが進んでいなければ通知しない
-    if (phase_ == startPhase) {
+        isCleared_ = true;
         return;
     }
 
-    // 進んだ後のフェーズの出現ルールを渡し、ボスならボス開始を通知する
-    if (ruleChangedCallback_) {
-        ruleChangedCallback_();
-    }
-    NotifyBossIfNeeded();
+    // 次のフェーズへ進め、雑魚の出方を変えて、中ボスの待ち時間を数え直す
+    ++phase_;
+    NotifyRuleChanged();
+    StartBossWait();
 }
 
 void PhaseDirector::JumpToPhase(int32_t phase) {
+    // 出ている中ボスを消してから飛ぶ（中ボスが2体にならないように）
+    if (bossRemoveCallback_) {
+        bossRemoveCallback_();
+    }
+
     int32_t maxPhase = static_cast<int32_t>(table_.phases.size());
     phase_ = std::clamp(phase, 1, maxPhase);
-    exp_ = 0;
+    isCleared_ = false;
 
+    NotifyRuleChanged();
+    StartBossWait();
+}
+
+void PhaseDirector::StartBossWait() {
+    bossState_ = BossState::kWaiting;
+    bossTimer_ = 0.0f;
+}
+
+void PhaseDirector::NotifyRuleChanged() {
     if (ruleChangedCallback_) {
         ruleChangedCallback_();
     }
-    NotifyBossIfNeeded();
 }
 
-float PhaseDirector::GetExpRatio() const {
-    const PhaseRow& row = GetCurrentRow();
-    if (row.type == PhaseType::kBoss || row.expToNext <= 0) {
-        return 1.0f;
+#ifdef USE_IMGUI
+std::string PhaseDirector::MakeBossStatusText() const {
+    const std::string& bossId = GetCurrentRow().bossId;
+    if (isCleared_) {
+        return "boss: cleared";
     }
-    return std::clamp(static_cast<float>(exp_) / static_cast<float>(row.expToNext), 0.0f, 1.0f);
-}
+    if (bossState_ == BossState::kAppeared) {
+        return "boss: appeared (" + bossId + ")";
+    }
 
-void PhaseDirector::NotifyBossIfNeeded() {
-    if (IsBossPhase() && bossStartCallback_) {
-        bossStartCallback_();
-    }
+    // 待っている間は、出るまでの残り時間を出す
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.1f", (std::max)(bossDelay_ - bossTimer_, 0.0f));
+    return "boss: waiting " + std::string(buffer) + "s (" + bossId + ")";
 }
+#endif

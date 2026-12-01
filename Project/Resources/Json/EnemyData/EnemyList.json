@@ -10,7 +10,6 @@
             ],
             "contactDamage": 1,
             "displayName": "Chaser",
-            "exp": 1,
             "extras": {},
             "iceShardCount": 1,
             "iceThreshold": 1.5,
@@ -32,7 +31,6 @@
             ],
             "contactDamage": 1,
             "displayName": "Fast Chaser",
-            "exp": 2,
             "extras": {},
             "iceShardCount": 1,
             "iceThreshold": 1.0,
@@ -54,7 +52,6 @@
             ],
             "contactDamage": 1,
             "displayName": "Shooter",
-            "exp": 2,
             "extras": {
                 "bulletRange": 16.0,
                 "bulletSpeed": 6.0,
@@ -71,6 +68,305 @@
             "poolSize": 200,
             "radius": 0.4000000059604645,
             "visualScale": 0.4000000059604645
+        },
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 1 (Radial)",
+            "extras": {
+                "bulletCount": 12.0,
+                "bulletDamage": 1.0,
+                "bulletRange": 16.0,
+                "bulletSpeed": 5.0,
+                "fireInterval": 2.5
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 8.0,
+            "id": "boss1",
+            "kind": "BossRadial",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 2 (Laser)",
+            "extras": {
+                "attackInterval": 3.0,
+                "chargeTime": 1.0,
+                "fireTime": 0.6,
+                "keepDistance": 8.0,
+                "laserDamage": 1.0,
+                "laserLength": 20.0,
+                "laserWidth": 0.8,
+                "orbitSpeed": 0.6
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 8.0,
+            "id": "boss2",
+            "kind": "BossLaser",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 3 (Radial)",
+            "extras": {
+                "bulletCount": 12.0,
+                "bulletDamage": 1.0,
+                "bulletRange": 16.0,
+                "bulletSpeed": 5.0,
+                "fireInterval": 2.4
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 9.0,
+            "id": "boss3",
+            "kind": "BossRadial",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 4 (Laser)",
+            "extras": {
+                "attackInterval": 2.8,
+                "chargeTime": 1.0,
+                "fireTime": 0.6,
+                "keepDistance": 8.0,
+                "laserDamage": 1.0,
+                "laserLength": 20.0,
+                "laserWidth": 0.8,
+                "orbitSpeed": 0.6
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 10.0,
+            "id": "boss4",
+            "kind": "BossLaser",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 5 (Radial)",
+            "extras": {
+                "bulletCount": 14.0,
+                "bulletDamage": 1.0,
+                "bulletRange": 16.0,
+                "bulletSpeed": 5.5,
+                "fireInterval": 2.3
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 10.0,
+            "id": "boss5",
+            "kind": "BossRadial",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 6 (Laser)",
+            "extras": {
+                "attackInterval": 2.6,
+                "chargeTime": 1.0,
+                "fireTime": 0.6,
+                "keepDistance": 8.0,
+                "laserDamage": 1.0,
+                "laserLength": 20.0,
+                "laserWidth": 0.8,
+                "orbitSpeed": 0.6
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 11.0,
+            "id": "boss6",
+            "kind": "BossLaser",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 7 (Radial)",
+            "extras": {
+                "bulletCount": 14.0,
+                "bulletDamage": 1.0,
+                "bulletRange": 16.0,
+                "bulletSpeed": 5.5,
+                "fireInterval": 2.2
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 12.0,
+            "id": "boss7",
+            "kind": "BossRadial",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 8 (Laser)",
+            "extras": {
+                "attackInterval": 2.4,
+                "chargeTime": 1.0,
+                "fireTime": 0.6,
+                "keepDistance": 8.0,
+                "laserDamage": 1.0,
+                "laserLength": 20.0,
+                "laserWidth": 0.8,
+                "orbitSpeed": 0.6
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 13.0,
+            "id": "boss8",
+            "kind": "BossLaser",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Boss 9 (Radial)",
+            "extras": {
+                "bulletCount": 16.0,
+                "bulletDamage": 1.0,
+                "bulletRange": 16.0,
+                "bulletSpeed": 6.0,
+                "fireInterval": 2.0
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 14.0,
+            "id": "boss9",
+            "kind": "BossRadial",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.0,
+            "visualScale": 1.0
+        }
+,
+        {
+            "breakCount": 1,
+            "color": [
+                1.0,
+                0.2199999988079071,
+                0.05000000074505806,
+                1.0
+            ],
+            "contactDamage": 1,
+            "displayName": "Final Boss",
+            "extras": {
+                "attackInterval": 2.4,
+                "bulletCount": 16.0,
+                "bulletDamage": 1.0,
+                "bulletRange": 16.0,
+                "bulletSpeed": 6.0,
+                "chargeTime": 1.0,
+                "fireInterval": 2.0,
+                "fireTime": 0.6,
+                "keepDistance": 8.0,
+                "laserDamage": 1.0,
+                "laserLength": 20.0,
+                "laserWidth": 0.8,
+                "orbitSpeed": 0.6
+            },
+            "iceShardCount": 1,
+            "iceThreshold": 16.0,
+            "id": "bossFinal",
+            "kind": "BossFinal",
+            "modelName": "enemyBoss.gltf",
+            "moveSpeed": 1.5,
+            "poolSize": 1,
+            "radius": 1.6,
+            "visualScale": 1.6
         }
     ]
 }
