@@ -493,13 +493,14 @@ void EnemyManager::UpdateMotions(float deltaTime) {
                 continue;
             }
 
-            // 出現し直した個体は始め直す。同時に出た敵がそろって動かないよう、枠の番号で角度をずらす（乱数は使わない）
+            // 出現し直した個体は始め直す。同時に出た敵がそろって動かないよう、回る角度と揺れの位相を枠の番号でずらす（乱数は使わない）。
+            // 転がりはずらさず0から始める（転がる速さを0にしたとき、傾かずに向きが読めるように）
             EnemyMotionState& state = pool.motions[slot];
             if (state.serial != enemy.GetSerial()) {
                 float offset = std::remainder(kGoldenAngle * static_cast<float>(slot), kTwoPi);
                 state.serial = enemy.GetSerial();
                 state.spinAngle = offset;
-                state.rollAngle = offset;
+                state.rollAngle = 0.0f;
                 state.bobPhase = offset;
             }
 
