@@ -171,6 +171,15 @@ private:
     bool SpawnOne(const EnemyInput& input);
 
     /// <summary>
+    /// プレイヤーからspawnDistance_だけ離れた、フィールド内の出現位置を決める。
+    /// 向きを選び直しても収まらなければ、フィールド内でプレイヤーからいちばん遠い点にする。
+    /// </summary>
+    /// <param name="playerPosition">プレイヤーの位置（XZを使う）</param>
+    /// <param name="limit">敵の中心を置ける、原点からの最大距離</param>
+    /// <returns>出現位置（高さは0）</returns>
+    Vector3 DecideSpawnPosition(const Vector3& playerPosition, float limit) const;
+
+    /// <summary>
     /// 使用中の敵の総数を数える。
     /// </summary>
     int32_t CountActiveEnemies() const;
@@ -239,6 +248,7 @@ private:
     static constexpr float kGridMargin = 5.0f;       // グリッドの範囲をフィールド半径より広げる量
     static constexpr float kGridLag = 0.25f;         // グリッドが1フレーム古いことを補う検索の余白
     static constexpr int32_t kResolveIterations = 2; // 壁の重なりを解消する繰り返し回数
+    static constexpr int32_t kMaxSpawnAttempts = 16; // 出現の向きを選び直す上限回数
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 光の板を加算で描くパス

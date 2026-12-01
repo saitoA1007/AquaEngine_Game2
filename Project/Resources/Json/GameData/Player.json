@@ -3,6 +3,11 @@
         "Aim": {
             "padAimDistance": 6.0
         },
+        "Item": {
+            "cooldownStep": 0.019999999552965164,
+            "maxShotCount": 4,
+            "minCooldownTime": 0.11999999731779099
+        },
         "SceneName": "Game",
         "Shot": {
             "cooldownTime": 0.20000000298023224,

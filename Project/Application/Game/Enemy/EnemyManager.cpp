@@ -25,6 +25,27 @@ namespace {
         }
         throw std::runtime_error("unknown enemy kind: " + kind);
     }
+
+    /// <summary>
+    /// 位置がフィールドの中心（原点）から半径limitの円の内側にあるかを調べる。XZを使う。
+    /// </summary>
+    bool IsInsideField(const Vector3& position, float limit) {
+        return position.x * position.x + position.z * position.z <= limit * limit;
+    }
+
+    /// <summary>
+    /// 半径limitの円の中で、プレイヤーからいちばん遠い点（原点から見てプレイヤーと反対向きの縁）を返す。
+    /// </summary>
+    Vector3 FarthestPointFromPlayer(const Vector3& playerPosition, float limit) {
+        constexpr float kMinDirectionLength = 0.0001f; // これより原点に近いと向きが決められない
+        float distance = std::sqrt(playerPosition.x * playerPosition.x + playerPosition.z * playerPosition.z);
+
+        // プレイヤーがほぼ原点にいるときは、どの向きでも同じ遠さなのでX軸の向きにする
+        if (distance < kMinDirectionLength) {
+            return { limit, 0.0f, 0.0f };
+        }
+        return { -playerPosition.x / distance * limit, 0.0f, -playerPosition.z / distance * limit };
+    }
 }
 
 EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect)
@@ -314,20 +335,31 @@ bool EnemyManager::SpawnOne(const EnemyInput& input) {
             continue;
         }
 
-        // プレイヤーの周囲の円周上のランダムな方向に置き、フィールドの外なら円内へ収める
-        float angle = RandomGenerator::Get<float>(0.0f, 2.0f * std::numbers::pi_v<float>);
-        float x = input.playerPosition.x + std::cos(angle) * spawnDistance_;
-        float z = input.playerPosition.z + std::sin(angle) * spawnDistance_;
+        // 敵の体がはみ出さない範囲で、出現位置を決める
         float limit = (std::max)(input.fieldRadius - definitions_[poolIndex].radius, 0.0f);
-        float distance = std::sqrt(x * x + z * z);
-        if (distance > limit && distance > 0.0f) {
-            x *= limit / distance;
-            z *= limit / distance;
-        }
+        Vector3 position = DecideSpawnPosition(input.playerPosition, limit);
 
-        enemy->Spawn(&definitions_[poolIndex], { x, 0.0f, z }, ++spawnCounter_);
+        enemy->Spawn(&definitions_[poolIndex], position, ++spawnCounter_);
         return true;
     }
+}
+
+Vector3 EnemyManager::DecideSpawnPosition(const Vector3& playerPosition, float limit) const {
+    // プレイヤーの周囲の円周上で向きを選ぶ。外の位置を縁へ押し戻すと自機の近くになるので、選び直す
+    for (int32_t attempt = 0; attempt < kMaxSpawnAttempts; ++attempt) {
+        float angle = RandomGenerator::Get<float>(0.0f, 2.0f * std::numbers::pi_v<float>);
+        Vector3 position = {
+            playerPosition.x + std::cos(angle) * spawnDistance_,
+            0.0f,
+            playerPosition.z + std::sin(angle) * spawnDistance_
+        };
+        if (IsInsideField(position, limit)) {
+            return position;
+        }
+    }
+
+    // 収まる向きが見つからなければ、できるだけ自機から離して出す
+    return FarthestPointFromPlayer(playerPosition, limit);
 }
 
 void EnemyManager::CollectActiveEnemies() {

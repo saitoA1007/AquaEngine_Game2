@@ -1,0 +1,58 @@
+{
+    "Field": {
+        "RockIce": {
+            "bubbleDensity": 0.029999999329447746,
+            "bubbleHighlight": 0.15000000596046448,
+            "bubbleJitter": 0.4000000059604645,
+            "bubbleMaxDepth": 0.5,
+            "bubbleScale": 0.10000000149011612,
+            "chipScale": 0.23000000417232513,
+            "chipStrength": 0.6600000262260437,
+            "color": [
+                0.550000011920929,
+                0.7799999713897705,
+                0.949999988079071,
+                1.0
+            ],
+            "edgeStrength": 0.6000000238418579,
+            "edgeWidth": 0.46000000834465027,
+            "ior": 1.309999942779541,
+            "microScale": 0.009999999776482582,
+            "microStrength": 0.23999999463558197,
+            "rimColor": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+            ],
+            "rimIntensity": 1.0,
+            "rimPower": 5.0,
+            "roughness": 0.15000000596046448
+        },
+        "SceneName": "Game",
+        "crackTileSize": 10.0,
+        "floorColor": [
+            0.6000000238418579,
+            0.699999988079071,
+            0.8500000238418579,
+            1.0
+        ],
+        "floorMetallic": 0.3499999940395355,
+        "floorRoughness": 0.07999999821186066,
+        "radius": 15.0,
+        "rockCount": 160,
+        "rockEmbedRatio": 0.07999999821186066,
+        "rockHeightRange": [
+            1.0,
+            1.5
+        ],
+        "rockInset": 0.20000000298023224,
+        "rockMaxTiltDegree": 12.0,
+        "rockRadialJitter": 0.30000001192092896,
+        "rockSeed": 7,
+        "rockWidthRange": [
+            1.5,
+            2.0
+        ]
+    }
+}
