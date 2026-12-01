@@ -43,9 +43,31 @@
             ],
             "shellScale": 1.399999976158142
         },
+        "Motion_chase": {
+            "bobAmount": 0.05999999865889549,
+            "bobSpeed": 7.0,
+            "rollSpeed": 0.0,
+            "spinSpeed": 0.8999999761581421
+        },
+        "Motion_fast": {
+            "bobAmount": 0.0,
+            "bobSpeed": 0.0,
+            "rollSpeed": 0.0,
+            "spinSpeed": 0.0
+        },
+        "Motion_shooter": {
+            "bobAmount": 0.0,
+            "bobSpeed": 0.0,
+            "rollSpeed": 0.0,
+            "spinSpeed": 0.0
+        },
         "SceneName": "Game",
         "Spawn": {
             "spawnDistance": 6.0,
+            "spawnDistanceRange": [
+                8.0,
+                15.0
+            ],
             "spawnInterval": 1.0,
             "spawnPerInterval": 3
         },
