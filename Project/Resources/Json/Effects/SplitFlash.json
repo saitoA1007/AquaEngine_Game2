@@ -1,0 +1,20 @@
+{
+    "Duration": 0.20000000298023224,
+    "IsLoop": false,
+    "Tracks": [
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 1,
+            "ModelName": "plane.obj",
+            "Name": "Track0",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "SplitFlashRing",
+            "StartTime": 0.0
+        }
+    ]
+}

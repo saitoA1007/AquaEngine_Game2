@@ -74,8 +74,8 @@
 | `ItemView/Gem` | `gemScale` | 0.35(仮) | 正八面体の大きさ |
 | `ItemView/Gem` | `gemHeight` | 0.5(仮) | 正八面体の高さ |
 | `ItemView/Gem` | `gemSpinSpeed` | 1.5(仮) | 回る速さ(ラジアン/秒) |
-| `ItemView/Gem` | `shotCountColor` | 橙(1.0, 0.65, 0.2, 1.0)(仮) | 弾+1の色 |
-| `ItemView/Gem` | `cooldownColor` | 緑(0.35, 1.0, 0.45, 1.0)(仮) | CT-の色 |
+| `ItemView/Gem` | `shotCountColor` | 白に近い水色(0.95, 0.97, 1.0, 1.0)(仮) | 弾+1の色 |
+| `ItemView/Gem` | `cooldownColor` | 濃い水色(0.3, 0.6, 0.9, 1.0)(仮) | CT-の色 |
 | `ItemView/Text` | `textSize` | 30(仮) | 文字の大きさ(px) |
 | `ItemView/Text` | `textHeight` | 1.1(仮) | 文字の下端の高さ(ワールド座標) |
 | `ItemView/Text` | `textColor` | 白 | 文字の色 |

@@ -2,10 +2,10 @@
     "PlayerShot": {
         "Flight": {
             "maxSplitCount": 16,
-            "shotRange": 16.0,
+            "shotRange": 24.0,
             "shotSpeed": 15.0,
             "splitAngleDeg": 5.400000095367432,
-            "splitRange": 8.0,
+            "splitRange": 16.0,
             "splitSpeed": 12.0
         },
         "Hit": {
@@ -13,7 +13,7 @@
         },
         "SceneName": "Game",
         "Screen": {
-            "screenMargin": 1.0
+            "screenMargin": 40.0
         },
         "View": {
             "color": [

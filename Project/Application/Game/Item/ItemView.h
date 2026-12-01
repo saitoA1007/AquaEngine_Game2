@@ -95,8 +95,8 @@ private:
     float gemScale_ = 0.35f;     // 大きさ（モデルへ掛ける倍率）（仮）
     float gemHeight_ = 0.5f;     // 中心の高さ（仮）
     float gemSpinSpeed_ = 1.5f;  // Y軸まわりに回る速さ（ラジアン/秒）（仮）
-    Vector4 shotCountColor_ = { 1.0f, 0.65f, 0.2f, 1.0f }; // 弾+1の色（橙。仮）
-    Vector4 cooldownColor_ = { 0.35f, 1.0f, 0.45f, 1.0f }; // CT-の色（緑。仮）
+    Vector4 shotCountColor_ = { 0.95f, 0.97f, 1.0f, 1.0f }; // 弾+1の色（白に近い水色。仮）
+    Vector4 cooldownColor_ = { 0.3f, 0.6f, 0.9f, 1.0f };    // CT-の色（濃い水色。仮）
 
     // 調整値（文字）
     float textSize_ = 30.0f;     // 文字の大きさ（px）（仮）

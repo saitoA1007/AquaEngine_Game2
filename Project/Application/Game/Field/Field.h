@@ -106,8 +106,8 @@ private:
     float rockEmbedRatio_ = 0.08f;       // 底を床へ埋める深さ（高さに対する割合。縁が浮かないようにする）
     float rockInset_ = 0.2f;             // 円の内側へ食い込ませる距離（床との継ぎ目を隠す）
 
-    // 床の色と質感（凍った湖。粗さを下げて空を映す）。画像がすでに氷の青なので、色は薄く掛ける
-    Vector4 floorColor_ = { 0.9f, 0.95f, 1.0f, 1.0f };
+    // 床の色と質感（凍った湖。粗さを下げて空を映す）。画像の氷の青に暗い青を掛けて、背景を少し暗くする（A11）
+    Vector4 floorColor_ = { 0.60f, 0.70f, 0.85f, 1.0f }; // 暗い青。仮
     float floorRoughness_ = 0.08f;
     float floorMetallic_ = 0.35f;
     float crackTileSize_ = 10.0f;        // ひび割れの画像1枚が覆う、床の上の長さ（ひびの細かさ）
