@@ -51,6 +51,8 @@ void PlayerShotManager::RegisterDebugParameters() {
     debugParam_->Register("splitRange", splitRange_, 3, kFlightGroup);
     debugParam_->Register("splitAngleDeg", splitAngleDeg_, 4, kFlightGroup);
     debugParam_->Register("maxSplitCount", maxSplitCount_, 5, kFlightGroup);
+    debugParam_->Register("isSplitDoubling", isSplitDoubling_, 6, kFlightGroup);
+    debugParam_->Register("maxFanAngleDeg", maxFanAngleDeg_, 7, kFlightGroup);
 
     // 当たり
     debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
@@ -247,6 +249,13 @@ int32_t PlayerShotManager::CalculateSplitCount(uint32_t generation) const {
     // 弾の枠より多くは出せないので、上限は枠の数までに収める
     int32_t maxCount = std::clamp(maxSplitCount_, 1, static_cast<int32_t>(kMaxShots));
 
+    if (isSplitDoubling_) {
+        return CalculateDoublingCount(generation, maxCount);
+    }
+    return CalculateIncrementCount(generation, maxCount);
+}
+
+int32_t PlayerShotManager::CalculateDoublingCount(uint32_t generation, int32_t maxCount) {
     // 段数+1回だけ倍にする。上限に届いたら打ち切り、段数が大きくてもあふれないようにする
     int32_t count = 1;
     for (uint32_t i = 0; i <= generation && count < maxCount; ++i) {
@@ -255,8 +264,21 @@ int32_t PlayerShotManager::CalculateSplitCount(uint32_t generation) const {
     return (std::min)(count, maxCount);
 }
 
+int32_t PlayerShotManager::CalculateIncrementCount(uint32_t generation, int32_t maxCount) {
+    // 自機の弾（0段目）で2発、段が1つ進むごとに1発増やす。段数を先に上限で抑え、足してもあふれないようにする
+    int32_t limitedGeneration = static_cast<int32_t>((std::min)(generation, static_cast<uint32_t>(maxCount)));
+    return (std::min)(limitedGeneration + 2, maxCount);
+}
+
 float PlayerShotManager::CalculateSplitStep(int32_t count) const {
-    float step = 2.0f * splitAngleDeg_ * std::numbers::pi_v<float> / 180.0f;
+    float radiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+    float step = 2.0f * splitAngleDeg_ * radiansPerDegree;
+
+    // 扇の全体（両端の弾どうし）が上限を超えるときだけ、隣との角度を縮める。1発なら角度は使わない
+    if (maxFanAngleDeg_ > 0.0f && count > 1) {
+        float maxStep = maxFanAngleDeg_ * radiansPerDegree / static_cast<float>(count - 1);
+        step = (std::min)(step, maxStep);
+    }
 
     // 扇が一周以上になると弾が重なるので、円周上に均等に並べる
     float fullCircle = 2.0f * std::numbers::pi_v<float>;

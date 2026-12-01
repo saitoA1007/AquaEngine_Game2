@@ -17,7 +17,7 @@
 /// <summary>
 /// 自機の弾。事前に確保した弾を使い回し、移動・消滅・敵との当たり・分裂・描画を行う。
 /// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを中心にした扇形の分裂弾が出る。
-/// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに2倍（2、4、8…）になり、上限で止まる。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
+/// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに増え（調整値で2倍の2、4、8…か、+1の2、3、4…を選ぶ）、上限で止まる。扇の全体の角度にも上限がある。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
 /// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
@@ -145,13 +145,28 @@ private:
     void SpawnSplit(const Split& split);
 
     /// <summary>
-    /// 1体から出す分裂弾の数を求める。2の(段数+1)乗で、maxSplitCountが上限。
+    /// 1体から出す分裂弾の数を求める。isSplitDoublingがtrueなら倍、falseなら+1で増え、maxSplitCountが上限。
     /// </summary>
     /// <param name="generation">当たった弾の段数</param>
     int32_t CalculateSplitCount(uint32_t generation) const;
 
     /// <summary>
-    /// 扇形の隣どうしの角度を求める。splitAngleDegの2倍で、扇の全体が一周以上になるときは一周を均等に分ける。
+    /// 倍で増える場合の数を求める。2の(段数+1)乗で、上限で打ち切る。
+    /// </summary>
+    /// <param name="generation">当たった弾の段数</param>
+    /// <param name="maxCount">数の上限（1以上）</param>
+    static int32_t CalculateDoublingCount(uint32_t generation, int32_t maxCount);
+
+    /// <summary>
+    /// +1で増える場合の数を求める。段数+2で、上限で打ち切る。
+    /// </summary>
+    /// <param name="generation">当たった弾の段数</param>
+    /// <param name="maxCount">数の上限（1以上）</param>
+    static int32_t CalculateIncrementCount(uint32_t generation, int32_t maxCount);
+
+    /// <summary>
+    /// 扇形の隣どうしの角度を求める。splitAngleDegの2倍で、扇の全体（両端の弾どうし）がmaxFanAngleDegを超えるときは上限まで縮める。
+    /// その後も扇が一周以上になるときは一周を均等に分ける。
     /// </summary>
     /// <param name="count">扇に並べる弾の数（1以上）</param>
     /// <returns>角度（ラジアン）</returns>
@@ -184,6 +199,8 @@ private:
     float splitRange_ = 8.0f;       // 分裂弾の射程
     float splitAngleDeg_ = 10.0f;   // 分裂の扇の片側の角度（度。2発のV字の片側で、隣との角度はこの2倍）
     int32_t maxSplitCount_ = 16;    // 1体割るごとに出す分裂弾の数の上限
+    bool isSplitDoubling_ = true;   // 分裂弾の数の増え方（trueは倍、falseは+1）
+    float maxFanAngleDeg_ = 90.0f;  // 扇の全体の角度の上限（度。0以下は上限なし）
 
     // 調整値（当たり）
     float hitRadius_ = 0.15f;       // 弾の当たりの半径
