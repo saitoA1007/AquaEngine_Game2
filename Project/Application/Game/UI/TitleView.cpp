@@ -33,12 +33,33 @@ void TitleView::CreateViews(const Font* font, uint32_t whiteTextureHandle) {
 
     titleText_ = std::make_unique<OutlinedText>(font, kProvisionalTitle, kTitleMaxLength);
     titleText_->SetAnchor({ 0.5f, 0.5f });
-    promptText_ = std::make_unique<OutlinedText>(font, kPromptText, kPromptMaxLength);
+    // 案内は、前のシーンから引き継いだ最後の入力に合わせて始める
+    promptDevice_ = InputDeviceTracker::GetLastDevice();
+    promptText_ = std::make_unique<OutlinedText>(font, GetPromptText(promptDevice_), kPromptMaxLength);
     promptText_->SetAnchor({ 0.5f, 0.5f });
+}
+
+void TitleView::UpdatePromptText() {
+    // 文字の作り直しを毎フレームしないよう、入力が変わったときだけ切り替える
+    InputDevice device = InputDeviceTracker::GetLastDevice();
+    if (device == promptDevice_) {
+        return;
+    }
+    promptDevice_ = device;
+    promptText_->SetText(GetPromptText(promptDevice_));
+}
+
+const char* TitleView::GetPromptText(InputDevice device) {
+    if (device == InputDevice::kPad) {
+        return kPadPromptText;
+    }
+    return kKeyboardMousePromptText;
 }
 
 void TitleView::Update() {
     debugParam_->ApplyIfDirty();
+
+    UpdatePromptText();
 
     backgroundSprite_->color_ = backgroundColor_;
     backgroundSprite_->Update();

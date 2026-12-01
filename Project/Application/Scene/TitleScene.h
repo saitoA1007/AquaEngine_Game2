@@ -6,6 +6,7 @@
 
 #include "Application/Scene/Transition/Fade.h"
 #include "Application/Game/UI/TitleView.h"
+#include "Application/Game/UI/InputDeviceTracker.h"
 
 /// <summary>
 /// タイトルのシーン。決定（Spaceとパッドの A）でGameシーンへ進む。
@@ -25,7 +26,7 @@ public:
 	void Initialize() override;
 
 	/// <summary>
-	/// 更新処理。決定の入力があればシーンを終了する。
+	/// 更新処理。最後に触った入力を判定し、決定の入力があればシーンを終了する。
 	/// </summary>
 	void Update() override;
 
@@ -55,6 +56,9 @@ private: // シーン機能
 
 	// 描画に必要な固定のカメラ（表示は2Dだけだが、描画はカメラの設定を前提にする）
 	std::unique_ptr<GameEngine::Camera> camera_;
+
+	// 最後に触った入力の判定（スタートの案内の切り替えに使う。最後の入力はシーンをまたいで残る）
+	std::unique_ptr<InputDeviceTracker> inputDeviceTracker_;
 
 private: // アセット
 

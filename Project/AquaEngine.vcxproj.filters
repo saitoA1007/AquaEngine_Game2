@@ -315,6 +315,12 @@
     <ClCompile Include="Application\Game\UI\OutlinedText.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\UI\InputDeviceTracker.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\UI\ControlGuideView.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Enemy\EnemyManager.cpp">
       <Filter>Application\Game\Enemy</Filter>
     </ClCompile>
@@ -951,6 +957,12 @@
       <Filter>Application\Game\Item</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\UI\OutlinedText.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\UI\InputDeviceTracker.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\UI\ControlGuideView.h">
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Enemy\EnemyManager.h">

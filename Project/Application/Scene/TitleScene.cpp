@@ -8,6 +8,9 @@ TitleScene::TitleScene() {
 	// 入力コマンド設定
 	InputRegisterCommand();
 
+	// 最後に触った入力の判定（判定用のコマンドの登録後に作る）
+	inputDeviceTracker_ = std::make_unique<InputDeviceTracker>(inputCommand_);
+
 	// アセットを取得する
 	LoadAssets();
 
@@ -33,6 +36,9 @@ void TitleScene::Initialize() {
 }
 
 void TitleScene::Update() {
+	// 最後に触った入力を判定する（スタートの案内が切り替わる）
+	inputDeviceTracker_->Update();
+
 	// 決定の入力（押した瞬間）でシーンを終え、フェードを挟んでGameシーンへ進む
 	if (inputCommand_->IsCommandActive("Decide")) {
 		isFinished_ = true;
@@ -78,4 +84,7 @@ void TitleScene::InputRegisterCommand() {
 
 	// 決定（Spaceとパッドの A）。押した瞬間だけ有効にする。GameSceneも同じ名前で登録する
 	inputCommand_->RegisterCommand("Decide", { KeyBinding{ DIK_SPACE, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_A, PressType::kTrigger } });
+
+	// 最後に触った入力の判定用。GameSceneも同じ名前で登録する
+	InputDeviceTracker::RegisterCommands(inputCommand_);
 }

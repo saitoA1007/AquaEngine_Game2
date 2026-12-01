@@ -15,6 +15,7 @@
 
 - `TitleScene`(`IScene`): コンストラクタで入力(`Decide`)の登録と`white2x2.png`の取得。`Initialize`の最初に`gameObjectManager_->ClearAll()`(デバッグのリセットは`Initialize`をもう一度呼ぶだけで、二重にならないようにする)。描画に必要なカメラを設定し、`TitleView`を`GameObjectManager`で生成する。`Decide`が押されたら`isFinished_ = true`。`NextSceneName()`は`"Game"`。`GetTransitionEffect()`は既存の`Fade`。
 - `TitleView`(`IGameObject`): 暗い青の全画面の板(`white2x2.png`に色を掛けた`Sprite`)、仮の作品名、「Aでスタート」。文字は`OutlinedText`(源直ゴシック EMG 2 - Medium)。位置・大きさ・色は`DebugParameter`。点滅などの演出はない。
+    - 2026-12-01追記(A11): 案内は最後に触った入力で切り替わる。キーボード・マウスなら「Spaceでスタート」、パッドなら「Aでスタート」。`TitleScene`が`InputDeviceTracker`を持って毎フレーム判定し、判定用のコマンドも登録する。最後の入力はシーンをまたいで残る(起動時はキーボード・マウス)。詳細は[A11_ScreenLayout.md](A11_ScreenLayout.md)。
 - 作品名は未定。今は仮の文字を定数(`kProvisionalTitle`)で置いている。
 - `SetUpScenes.h`: `TitleScene`を`"Title"`で登録し、起動シーンを`"Title"`にした。
 
@@ -66,5 +67,6 @@
 2. 目標の見せ方: 何も足さない(フェーズ表示はF1で消える。まず遊んで確かめる)。
 3. 結果・スコア: 出さない(C5のまま)。
 4. タイトルの案内と終わりの表示の操作: 今回は放置(変えない)。「操作方法を常にUIで出したい」は後の改善とし、今回は作らない。
+    - 2026-12-01追記: A11でゲーム中の操作方法のパネルとタイトルの案内の切り替えを作った([A11_ScreenLayout.md](A11_ScreenLayout.md))。終わりの表示は変えていない。
 5. 画面(`TitleView`、`GameOverView`)は全部残す。見た目の作り直しとC7(シーン遷移)は別の段階。
 6. F8の`DebugClear`は残す(`USE_IMGUI`はDebugとDevelopmentだけで、Releaseにはない)。

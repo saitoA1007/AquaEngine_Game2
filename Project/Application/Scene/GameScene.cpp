@@ -16,6 +16,9 @@ GameScene::GameScene() {
 	// 入力コマンド設定s
 	InputRegisterCommand();
 
+	// 最後に触った入力の判定（判定用のコマンドの登録後に作る）
+	inputDeviceTracker_ = std::make_unique<InputDeviceTracker>(inputCommand_);
+
 	// アセットを取得する
 	LoadAssets();
 
@@ -51,6 +54,9 @@ void GameScene::Update() {
 
 	// ライトの調整値を反映する
 	UpdateLight();
+
+	// 最後に触った入力を判定する（操作方法のパネルが次のフレームから切り替わる）
+	inputDeviceTracker_->Update();
 
 
 	// 検証用：同時破砕の計測を始める
@@ -137,6 +143,9 @@ void GameScene::LoadAssets() {
 	// 敵の弾の丸い絵を取得する（Resources/Textures。縁がぼけた白い円）
 	enemyBulletTextureHandle_ = textureManager_->GetHandleByName("circle.png");
 
+	// 操作方法のパネルの画像を取得する
+	LoadControlGuideTextures();
+
 	// HPアイコン（3D）のモデルを取得する。破片モデルは核を8個に分けたもの（_cellの破壊グループが1つ）
 	hpHudModels_.frame = modelManager_->GetNameByModel("hpFrame.gltf");
 	hpHudModels_.core = modelManager_->GetNameByModel("hpCore.gltf");
@@ -165,6 +174,26 @@ void GameScene::LoadAssets() {
 	assert(comboBurstTextureHandle_ != 0);
 	assert(enemyBulletTextureHandle_ != 0);
 	assert(skyboxTextureHandle_ != 0);
+}
+
+void GameScene::LoadControlGuideTextures() {
+	controlGuideTextures_.panelFace = textureManager_->GetHandleByName("ControlGuidePanelFace.png");
+	controlGuideTextures_.panelEdge = textureManager_->GetHandleByName("ControlGuidePanelEdge.png");
+	controlGuideTextures_.keyFace = textureManager_->GetHandleByName("ControlKeyFace.png");
+	controlGuideTextures_.keyRim = textureManager_->GetHandleByName("ControlKeyRim.png");
+	controlGuideTextures_.mouse = textureManager_->GetHandleByName("ControlMouse.png");
+	controlGuideTextures_.mouseLeft = textureManager_->GetHandleByName("ControlMouseLeft.png");
+	controlGuideTextures_.stick = textureManager_->GetHandleByName("ControlStick.png");
+	controlGuideTextures_.trigger = textureManager_->GetHandleByName("ControlTrigger.png");
+
+	assert(controlGuideTextures_.panelFace != 0);
+	assert(controlGuideTextures_.panelEdge != 0);
+	assert(controlGuideTextures_.keyFace != 0);
+	assert(controlGuideTextures_.keyRim != 0);
+	assert(controlGuideTextures_.mouse != 0);
+	assert(controlGuideTextures_.mouseLeft != 0);
+	assert(controlGuideTextures_.stick != 0);
+	assert(controlGuideTextures_.trigger != 0);
 }
 
 void GameScene::RegisterDebugParameters() {
@@ -248,6 +277,9 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	gameHud_ = gameObjectManager_->AddObject<GameHud>(gameCamera_->GetCamera(), hpHudModels_, whiteTextureHandle_);
 	comboPopupView_ = gameObjectManager_->AddObject<ComboPopupView>(gameCamera_->GetCamera(), fontManager_, comboBurstTextureHandle_);
 
+	// 右下の操作方法のパネル（ゲーム中は常に出し、終わったら隠す）
+	controlGuideView_ = gameObjectManager_->AddObject<ControlGuideView>(fontManager_, controlGuideTextures_);
+
 
 	// ゲームオーバーの表示（一番手前に重ねる）
 	gameOverView_ = gameObjectManager_->AddObject<GameOverView>(inputCommand_, fontManager_, whiteTextureHandle_);
@@ -304,6 +336,7 @@ void GameScene::EndGame(GameEndType endType) {
 	isGameEnded_ = true;
 	player_->SetInputEnabled(false);
 	padVibration_->Stop();
+	controlGuideView_->SetVisible(false);
 	gameOverView_->Open(endType);
 }
 
@@ -379,6 +412,9 @@ void GameScene::InputRegisterCommand() {
 	// 選択の上下（W・S、↑・↓、十字キー）。押した瞬間だけ有効。スティックはGameOverViewが倒した瞬間を見分ける
 	inputCommand_->RegisterCommand("MenuUp", { KeyBinding{ DIK_W, PressType::kTrigger }, KeyBinding{ DIK_UP, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_UP, PressType::kTrigger } });
 	inputCommand_->RegisterCommand("MenuDown", { KeyBinding{ DIK_S, PressType::kTrigger }, KeyBinding{ DIK_DOWN, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_DOWN, PressType::kTrigger } });
+
+	// 最後に触った入力の判定用。TitleSceneも同じ名前で登録する
+	InputDeviceTracker::RegisterCommands(inputCommand_);
 
 #ifdef USE_IMGUI
 	// 仮のクリア（デバッグ用。ボスができるまで）

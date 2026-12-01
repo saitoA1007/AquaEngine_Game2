@@ -20,6 +20,8 @@
 #include "Application/Game/UI/GameHud.h"
 #include "Application/Game/UI/GameOverView.h"
 #include "Application/Game/UI/ComboPopupView.h"
+#include "Application/Game/UI/ControlGuideView.h"
+#include "Application/Game/UI/InputDeviceTracker.h"
 
 class GameScene : public GameEngine::IScene {
 public:
@@ -64,6 +66,9 @@ private: // シーン機能
 	// ゲーム専用カメラ（調整値と補間はGameCameraが持つ）
 	std::unique_ptr<GameCamera> gameCamera_;
 
+	// 最後に触った入力の判定（操作方法のパネルの切り替えに使う。最後の入力はシーンをまたいで残る）
+	std::unique_ptr<InputDeviceTracker> inputDeviceTracker_;
+
 private: // アセット
 
 	// 管理クラスが所有するモデルへの非所有ポインタ。LoadAssetsで取得する
@@ -89,6 +94,7 @@ private: // アセット
 	uint32_t whiteTextureHandle_ = 0;
 	uint32_t comboBurstTextureHandle_ = 0; // HIT表示の氷の破裂の画像
 	uint32_t enemyBulletTextureHandle_ = 0; // 敵の弾の丸い絵
+	ControlGuideTextures controlGuideTextures_; // 操作方法のパネルの画像（Resources/Textures/UI/ControlGuide）
 
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
@@ -108,6 +114,7 @@ private: // ゲームの状態
 	PhaseDirector* phaseDirector_ = nullptr;
 	GameHud* gameHud_ = nullptr;
 	ComboPopupView* comboPopupView_ = nullptr;
+	ControlGuideView* controlGuideView_ = nullptr;
 	GameOverView* gameOverView_ = nullptr;
 
 	// ゲームが終わって（ゲームオーバーかクリア）、終わりの表示中か。Initializeで戻す
@@ -165,6 +172,11 @@ private:
 	void LoadAssets();
 
 	/// <summary>
+	/// 操作方法のパネルの画像を取得する。画像は取得できないと0が返るため、0でないことを確認する。
+	/// </summary>
+	void LoadControlGuideTextures();
+
+	/// <summary>
 	/// 調整値をDebugParameterへ登録する。サブグループ名はこの関数内の定数で管理する。
 	/// </summary>
 	void RegisterDebugParameters();
@@ -215,7 +227,7 @@ private:
 	void CheckGameEnd();
 
 	/// <summary>
-	/// ゲームを終える。終わりの状態を立て、入力と振動を止め、終わりの表示を開く。
+	/// ゲームを終える。終わりの状態を立て、入力と振動を止め、操作方法のパネルを隠して、終わりの表示を開く。
 	/// </summary>
 	/// <param name="endType">ゲームの終わり方</param>
 	void EndGame(GameEndType endType);
