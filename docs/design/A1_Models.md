@@ -56,6 +56,7 @@
 - `EnemyList.json`は`chase`の`modelName`を`enemyChase.gltf`、`fast`を`enemyFast.gltf`へ変えただけ。他の値は変えていない。射撃・ビーム・全方位のモデルは置いただけ(C1で使う)。氷の殻(`sphere.obj`)と殻の破片(`CellFractureCube8`)は変えていない。
 - 向き: `Enemy`が`facingYaw_`を持ち、動いた(`moveDirection_`が0でない)フレームだけ`atan2(x, z)`で更新する。止まっている間と凍結中は直前の向きを保つ。`EnemyManager::Draw`が本体だけY軸まわりにこの角度で回す(殻は球なので向けない)。出現時は0(+Zを向く)。狙う向きはC1で決める。
 - 動き(揺れや回転)は入れていない。
+- **A12(2026-12-01)で変更:** 迫る(`enemyChase`)は「炎の冠」、速い(`enemyFast`)は「火の矢」に同じファイル名で作り直した(上の表の2行と「動きは入れていない」はA12より前の記述)。速い敵は底をy=-1にせず、前後の軸(モデルのZ)が原点を通る。`EnemyManager::Draw`の本体の行列に、行ごとの動き(迫る: Y回転と底を固定した縦の揺れ、速い: 前後の軸の転がり)を足した。射撃・ビーム・全方位のモデル、殻、破片は変えていない。詳細は[A12_EnemyFlameModels.md](A12_EnemyFlameModels.md)。
 
 ## 3. 確かめること(人間)
 

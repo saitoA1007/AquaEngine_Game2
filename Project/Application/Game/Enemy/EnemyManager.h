@@ -12,6 +12,7 @@
 #include "IceMaterial.h"
 #include "WorldTransform.h"
 #include "WorldTransforms.h"
+#include "Matrix4x4.h"
 #include "Vector2.h"
 #include "Vector4.h"
 #include "Application/Game/Enemy/Enemy.h"
@@ -139,6 +140,12 @@ private:
     void RegisterDebugParameters();
 
     /// <summary>
+    /// 敵一覧の行ごとの本体の動き（回る・転がる・揺れる）の調整値を、行の名前のサブグループで登録する。
+    /// 初期値は行の名前で決め、決めていない行は0（動かない）。
+    /// </summary>
+    void RegisterMotionParameters();
+
+    /// <summary>
     /// 敵一覧の各行に対して、個体の事前確保と見た目の準備を行う。
     /// </summary>
     void CreatePools(GameEngine::ModelManager* modelManager);
@@ -210,6 +217,23 @@ private:
     /// </summary>
     void ResolvePlayerContact(const EnemyInput& input, EnemyOutput& output);
 
+    /// <summary>
+    /// 凍っていない使用中の敵の、本体の回る・転がる・揺れる角度をゲーム時間で進める。
+    /// 出現し直した個体は、枠の番号でずらした角度から始め直す。
+    /// </summary>
+    /// <param name="deltaTime">ゲーム時間の経過（秒）</param>
+    void UpdateMotions(float deltaTime);
+
+    /// <summary>
+    /// 本体の行列を作る。拡縮（縦の揺れを含む）→ 前後の軸の転がり → Y回転（移動の向き + 回る角度）→ 位置の順に掛ける。
+    /// 縦の揺れでは底（モデルのy=-1）を地面に固定する。
+    /// </summary>
+    /// <param name="enemy">描く敵</param>
+    /// <param name="poolIndex">敵一覧の行の番号（調整値を引く）</param>
+    /// <param name="slot">プールの中の枠の番号（動きの状態を引く）</param>
+    /// <returns>本体のワールド行列</returns>
+    Matrix4x4 MakeBodyMatrix(const Enemy& enemy, size_t poolIndex, size_t slot) const;
+
 private:
     // 種類ごとの見た目。同じ種類の個体は1つのマテリアルを共有する
     struct EnemyVisual {
@@ -218,11 +242,28 @@ private:
         std::vector<GameEngine::Material> materials;
     };
 
+    // 個体ごとの本体の動きの状態（角度はラジアン）
+    struct EnemyMotionState {
+        uint32_t serial = 0;    // この状態を始めた出現の連番。個体の連番と違えば出現し直したので始め直す
+        float spinAngle = 0.0f; // Y軸まわりの回る角度
+        float rollAngle = 0.0f; // 前後の軸（モデルのZ）まわりの転がる角度
+        float bobPhase = 0.0f;  // 縦の揺れの位相
+    };
+
     // 種類ごとの事前確保した個体
     struct EnemyPool {
         std::vector<std::unique_ptr<Enemy>> enemies;
+        std::vector<EnemyMotionState> motions; // enemiesと同じ並びの、本体の動きの状態
         std::unique_ptr<EnemyVisual> visual;
         size_t searchStart = 0; // 空きを探し始める位置
+    };
+
+    // 敵一覧の行ごとの本体の動きの調整値
+    struct EnemyMotionParam {
+        float spinSpeed = 0.0f; // Y軸まわりに回る速さ（ラジアン/秒）
+        float rollSpeed = 0.0f; // 前後の軸（モデルのZ）まわりに転がる速さ（ラジアン/秒）
+        float bobAmount = 0.0f; // 縦の揺れの量（高さの倍率の振れ幅。0.06で1±0.06倍）
+        float bobSpeed = 0.0f;  // 縦の揺れの速さ（ラジアン/秒）
     };
 
     /// <summary>
@@ -243,6 +284,7 @@ private:
     Vector4 glowColor_ = { 1.0f, 0.3f, 0.08f, 0.5f }; // 敵の光の板の色（全敵共通。加算で重ねる）
     float glowScale_ = 2.5f;         // 光の板の半径（見た目の大きさに対する倍率）
     float glowHeight_ = 0.3f;        // 光の板の高さ（敵の位置からのずらし。仮。体の中心0.4より少し下）
+    std::vector<EnemyMotionParam> motionParams_; // 敵一覧の行ごとの本体の動き（definitions_と同じ並び。登録後は大きさを変えない）
 
     // 定数
     static constexpr float kGridCellSize = 2.0f;     // グリッドのセルの一辺
@@ -253,6 +295,7 @@ private:
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 光の板を加算で描くパス
+    static constexpr float kGoldenAngle = 2.39996323f; // 枠の番号ごとに動きの角度をずらす量（黄金角。ラジアン）
 
     // 状態
     std::vector<EnemyDefinition> definitions_;

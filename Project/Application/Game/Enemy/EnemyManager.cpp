@@ -117,7 +117,44 @@ void EnemyManager::RegisterDebugParameters() {
     debugParam_->Register("glowScale", glowScale_, 1, kGlowGroup);
     debugParam_->Register("glowHeight", glowHeight_, 2, kGlowGroup);
 
+    // 本体の動き（行ごと）
+    RegisterMotionParameters();
+
     debugParam_->Apply();
+}
+
+void EnemyManager::RegisterMotionParameters() {
+    // サブグループ名は「Motion_」＋敵一覧の行の名前
+    const std::string kMotionGroupPrefix = "Motion_";
+
+    // コードの初期値を持つ行の名前。迫る敵は回って縦に揺れ、速い敵は前後の軸で転がる
+    const std::string kChaseId = "chase";
+    const std::string kFastId = "fast";
+    constexpr float kChaseSpinSpeed = 0.9f; // 迫る敵のY軸まわりの回る速さ（ラジアン/秒）
+    constexpr float kChaseBobAmount = 0.06f; // 迫る敵の縦の揺れの量
+    constexpr float kChaseBobSpeed = 7.0f;  // 迫る敵の縦の揺れの速さ（ラジアン/秒）
+    constexpr float kFastRollSpeed = 2.5f;  // 速い敵の前後の軸まわりの転がる速さ（ラジアン/秒）
+
+    // 登録した参照が無効にならないよう、ここで大きさを決めて以後は変えない
+    motionParams_.assign(definitions_.size(), EnemyMotionParam{});
+    for (size_t i = 0; i < definitions_.size(); ++i) {
+        const std::string& id = definitions_[i].id;
+        EnemyMotionParam& param = motionParams_[i];
+        if (id == kChaseId) {
+            param.spinSpeed = kChaseSpinSpeed;
+            param.bobAmount = kChaseBobAmount;
+            param.bobSpeed = kChaseBobSpeed;
+        } else if (id == kFastId) {
+            param.rollSpeed = kFastRollSpeed;
+        }
+
+        // 保存済みのJSONにキーがなければ、ここの初期値が使われる
+        const std::string group = kMotionGroupPrefix + id;
+        debugParam_->Register("spinSpeed", param.spinSpeed, 0, group);
+        debugParam_->Register("rollSpeed", param.rollSpeed, 1, group);
+        debugParam_->Register("bobAmount", param.bobAmount, 2, group);
+        debugParam_->Register("bobSpeed", param.bobSpeed, 3, group);
+    }
 }
 
 void EnemyManager::CreatePools(ModelManager* modelManager) {
@@ -157,6 +194,7 @@ void EnemyManager::CreatePools(ModelManager* modelManager) {
         for (int32_t i = 0; i < def.poolSize; ++i) {
             pool.enemies.push_back(CreateEnemyByKind(def.kind));
         }
+        pool.motions.resize(pool.enemies.size());
 
         pools_.push_back(std::move(pool));
     }
@@ -235,6 +273,8 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     grid_.Rebuild(active_);
 
     UpdateEnemyBehaviors(input, deltaTime);
+    // 凍結はこのフレームの行動の後の状態で見る（凍っている間は動きを進めない）
+    UpdateMotions(deltaTime);
 
     if (enableEnemyWall_) {
         ResolveWalls(input, deltaTime);
@@ -386,6 +426,41 @@ void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime
 
     for (Enemy* enemy : active_) {
         enemy->Update(context);
+    }
+}
+
+void EnemyManager::UpdateMotions(float deltaTime) {
+    constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
+
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        EnemyPool& pool = pools_[poolIndex];
+        const EnemyMotionParam& param = motionParams_[poolIndex];
+        for (size_t slot = 0; slot < pool.enemies.size(); ++slot) {
+            const Enemy& enemy = *pool.enemies[slot];
+            if (!enemy.IsActive()) {
+                continue;
+            }
+
+            // 出現し直した個体は始め直す。同時に出た敵がそろって動かないよう、枠の番号で角度をずらす（乱数は使わない）
+            EnemyMotionState& state = pool.motions[slot];
+            if (state.serial != enemy.GetSerial()) {
+                float offset = std::remainder(kGoldenAngle * static_cast<float>(slot), kTwoPi);
+                state.serial = enemy.GetSerial();
+                state.spinAngle = offset;
+                state.rollAngle = offset;
+                state.bobPhase = offset;
+            }
+
+            // 凍っている間は止める（殻の中で動かない）
+            if (enemy.IsFrozen()) {
+                continue;
+            }
+
+            // 角度が大きくなり続けて精度が落ちないよう、-π〜πへ巻く
+            state.spinAngle = std::remainder(state.spinAngle + param.spinSpeed * deltaTime, kTwoPi);
+            state.rollAngle = std::remainder(state.rollAngle + param.rollSpeed * deltaTime, kTwoPi);
+            state.bobPhase = std::remainder(state.bobPhase + param.bobSpeed * deltaTime, kTwoPi);
+        }
     }
 }
 
@@ -578,19 +653,36 @@ void EnemyManager::ResolvePlayerContact(const EnemyInput& input, EnemyOutput& ou
     }
 }
 
+Matrix4x4 EnemyManager::MakeBodyMatrix(const Enemy& enemy, size_t poolIndex, size_t slot) const {
+    const EnemyMotionParam& param = motionParams_[poolIndex];
+    const EnemyMotionState& state = pools_[poolIndex].motions[slot];
+
+    // 縦の揺れ。高さの倍率と同じだけ中心も上げ下げして、底（モデルのy=-1）を地面に固定する
+    float scale = enemy.GetVisualScale();
+    float height = scale * (1.0f + param.bobAmount * std::sin(state.bobPhase));
+    Vector3 position = { enemy.GetPosition().x, height, enemy.GetPosition().z };
+
+    // 前後の軸（モデルのZ）で転がしてから、移動の向きと回る角度でY軸まわりに回す（向きは従来と同じ関数で作る）
+    Matrix4x4 facing = Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, enemy.GetFacingYaw() + state.spinAngle, 0.0f }, { 1.0f, 1.0f, 1.0f });
+    return Matrix4x4::MakeScaleMatrix({ scale, height, scale }) * Matrix4x4::MakeRotateZMatrix(state.rollAngle) * facing;
+}
+
 void EnemyManager::Draw() {
-    for (EnemyPool& pool : pools_) {
-        for (std::unique_ptr<Enemy>& enemy : pool.enemies) {
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        EnemyPool& pool = pools_[poolIndex];
+        for (size_t slot = 0; slot < pool.enemies.size(); ++slot) {
+            const Enemy* enemy = pool.enemies[slot].get();
             if (!enemy->IsActive()) {
                 continue;
             }
 
-            // 球が地面に接するよう、見た目の大きさに合わせて高さを決める
+            // 本体は移動の向きへ向け、行ごとの動き（回る・転がる・揺れる）を足す
+            drawTransform_.SetWorldMatrix(MakeBodyMatrix(*enemy, poolIndex, slot));
+            renderQueue_->SubmitRaytracingModel(pool.visual->model, drawTransform_, &pool.visual->refBuffers);
+
+            // 殻は球なので回さず揺らさない。球が地面に接するよう、見た目の大きさに合わせて高さを決める
             float scale = enemy->GetVisualScale();
             Vector3 position = { enemy->GetPosition().x, scale, enemy->GetPosition().z };
-            // 本体は移動の向き（Y軸まわり）へ向ける。殻は球なので向けない
-            drawTransform_.SetWorldMatrix(Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, enemy->GetFacingYaw(), 0.0f }, { scale, scale, scale }));
-            renderQueue_->SubmitRaytracingModel(pool.visual->model, drawTransform_, &pool.visual->refBuffers);
 
             // 凍結中は氷の殻を重ねる
             if (enemy->IsFrozen()) {

@@ -46,55 +46,55 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":240,
+			"count":552,
 			"max":[
-				0.9447346329689026,
-				1,
-				0.9999999403953552
+				0.6576230525970459,
+				0.919999897480011,
+				0.6914657354354858
 			],
 			"min":[
-				-0.9020929932594299,
+				-0.6576230525970459,
 				-1,
-				-0.8828479647636414
+				-0.5594075322151184
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":240,
+			"count":552,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5123,
-			"count":240,
+			"count":774,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":2880,
+			"byteLength":6624,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2880,
-			"byteOffset":2880,
+			"byteLength":6624,
+			"byteOffset":6624,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":480,
-			"byteOffset":5760,
+			"byteLength":1548,
+			"byteOffset":13248,
 			"target":34963
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":6240,
+			"byteLength":14796,
 			"uri":"enemyChase.bin"
 		}
 	]
