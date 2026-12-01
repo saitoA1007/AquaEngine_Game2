@@ -213,8 +213,8 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 分裂の閃光（エフェクトエディタで作るSplitFlash。アセットがなければ何も出さない）
 	splitFlashEffect_ = gameObjectManager_->AddObject<SplitFlashEffect>(effectsManager_);
 
-	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）
-	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, shatterEffect_);
+	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う
+	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, planeXZModel_, shatterEffect_);
 
 	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる
 	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera());

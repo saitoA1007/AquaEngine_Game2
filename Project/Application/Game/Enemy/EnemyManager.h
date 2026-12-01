@@ -11,6 +11,7 @@
 #include "Material.h"
 #include "IceMaterial.h"
 #include "WorldTransform.h"
+#include "WorldTransforms.h"
 #include "Vector4.h"
 #include "Application/Game/Enemy/Enemy.h"
 #include "Application/Game/Enemy/EnemyDefinition.h"
@@ -45,9 +46,10 @@ public:
     /// </summary>
     /// <param name="modelManager">モデル取得用。コンストラクタの間だけ使い、保持しない。</param>
     /// <param name="fieldRadius">グリッドの範囲を決めるフィールド半径</param>
-    /// <param name="bulletTextureHandle">敵の弾の丸い絵のテクスチャのハンドル</param>
+    /// <param name="bulletTextureHandle">敵の弾と敵の光の板に使う丸い絵のテクスチャのハンドル</param>
+    /// <param name="glowPlateModel">敵の光の板に使うXZ平面のモデル。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="shatterEffect">砕けた位置を伝える先。シーンが所有し、このオブジェクトより長く生存する。</param>
-    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect);
+    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, GameEngine::Model* glowPlateModel, ShatterEffectManager* shatterEffect);
     ~EnemyManager() override = default;
 
     /// <summary>
@@ -56,7 +58,7 @@ public:
     void Update() override;
 
     /// <summary>
-    /// 使用中の敵と、凍結中の氷の殻を描画キューへ登録する。
+    /// 使用中の敵と、凍結中の氷の殻と、凍っていない敵の光の板を描画キューへ登録する。
     /// </summary>
     void Draw() override;
 
@@ -146,6 +148,18 @@ private:
     void CreateShell(GameEngine::ModelManager* modelManager);
 
     /// <summary>
+    /// 敵の光の板のインスタンス領域を、全プールの合計数だけ確保する。
+    /// </summary>
+    /// <param name="textureHandle">板に貼る丸い絵のテクスチャ</param>
+    void CreateGlow(uint32_t textureHandle);
+
+    /// <summary>
+    /// 凍っていない使用中の敵ごとに、光の板の行列と色を並べる。
+    /// </summary>
+    /// <returns>並べた板の数</returns>
+    uint32_t BuildGlowInstances();
+
+    /// <summary>
     /// 一定間隔で、プレイヤーの周囲の円周上に敵を出す。
     /// </summary>
     void SpawnEnemies(const EnemyInput& input, float deltaTime);
@@ -216,6 +230,9 @@ private:
     bool enableEnemyWall_ = false;       // 動く敵が凍った敵を押し出されて避けるか（密度が高いため既定では無効。後で重なりの対応を決める）
     bool enableWallPushPlayer_ = false;  // 凍った敵がプレイヤーを押し戻すか（同上）
     float slideStrength_ = 1.0f;     // 壁に真正面からぶつかったときの横滑りの強さ（移動速度に対する倍率）
+    Vector4 glowColor_ = { 1.0f, 0.3f, 0.08f, 0.5f }; // 敵の光の板の色（全敵共通。加算で重ねる）
+    float glowScale_ = 2.5f;         // 光の板の半径（見た目の大きさに対する倍率）
+    float glowHeight_ = 0.3f;        // 光の板の高さ（敵の位置からのずらし。仮。体の中心0.4より少し下）
 
     // 定数
     static constexpr float kGridCellSize = 2.0f;     // グリッドのセルの一辺
@@ -224,6 +241,7 @@ private:
     static constexpr int32_t kResolveIterations = 2; // 壁の重なりを解消する繰り返し回数
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
+    inline static const char* kAddPassName = "WBOITAccumulatePass"; // 光の板を加算で描くパス
 
     // 状態
     std::vector<EnemyDefinition> definitions_;
@@ -248,6 +266,8 @@ private:
     GameEngine::Model* shellModel_ = nullptr;
     GameEngine::IceMaterial iceMaterial_;
     std::vector<GameEngine::RefBuffer> shellRefBuffers_;
+    GameEngine::Model* glowPlateModel_ = nullptr;  // 光の板（シーンが所有する）
+    GameEngine::WorldTransforms glowTransforms_;   // 光の板のインスタンス（全プールの合計数を確保）
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

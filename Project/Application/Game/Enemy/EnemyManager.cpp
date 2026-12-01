@@ -27,8 +27,13 @@ namespace {
     }
 }
 
-EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, ShatterEffectManager* shatterEffect)
-    : shatterEffect_(shatterEffect) {
+EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect)
+    : shatterEffect_(shatterEffect), glowPlateModel_(glowPlateModel) {
+    // 光の板がなければ描けないので例外にする
+    if (glowPlateModel_ == nullptr) {
+        throw std::runtime_error("EnemyManager: glow plate model is missing");
+    }
+
     // 敵一覧を読み込む（不正なら例外）
     definitions_ = EnemyDefinitionIO::Load(EnemyDefinitionIO::kEnemyListPath);
 
@@ -41,6 +46,7 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32
     grid_.Initialize(fieldRadius + kGridMargin, kGridCellSize);
     CreatePools(modelManager);
     CreateShell(modelManager);
+    CreateGlow(bulletTextureHandle);
 
     // 重みは全種類0から始める。SetSpawnRuleでルールが渡されるまで出現しない
     spawnWeights_.assign(pools_.size(), 0.0f);
@@ -66,6 +72,7 @@ void EnemyManager::RegisterDebugParameters() {
     const std::string kSpawnGroup = "Spawn";
     const std::string kIceGroup = "Ice";
     const std::string kWallGroup = "Wall";
+    const std::string kGlowGroup = "Glow";
 
     debugParam_ = std::make_unique<DebugParameter>("Enemy");
 
@@ -83,6 +90,11 @@ void EnemyManager::RegisterDebugParameters() {
     debugParam_->Register("enableEnemyWall", enableEnemyWall_, 0, kWallGroup);
     debugParam_->Register("enableWallPushPlayer", enableWallPushPlayer_, 1, kWallGroup);
     debugParam_->Register("slideStrength", slideStrength_, 2, kWallGroup);
+
+    // 光の板（保存済みのJSONにキーがなければ、ここの初期値が使われる）
+    debugParam_->Register("glowColor", glowColor_, 0, kGlowGroup);
+    debugParam_->Register("glowScale", glowScale_, 1, kGlowGroup);
+    debugParam_->Register("glowHeight", glowHeight_, 2, kGlowGroup);
 
     debugParam_->Apply();
 }
@@ -149,6 +161,21 @@ void EnemyManager::CreateShell(ModelManager* modelManager) {
         refBuffer.SetBufferMaterial(static_cast<uint32_t>(BufferType::kDefalutMaterial), iceMaterial_.GetMaterialSrvIndex());
         refBuffer.SetHitGroupIndex(1);
         refBuffer.SetInstanceMask(static_cast<uint32_t>(RayInstanceMask::kRayMaskIce));
+    }
+}
+
+void EnemyManager::CreateGlow(uint32_t textureHandle) {
+    // 全敵が同時に出ても足りるよう、全プールの合計数だけ確保する
+    size_t total = 0;
+    for (const EnemyPool& pool : pools_) {
+        total += pool.enemies.size();
+    }
+
+    // テクスチャは全て同じ丸い絵なので、ここで1度だけ入れておく
+    Transform identity = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
+    glowTransforms_.Initialize(static_cast<uint32_t>(total), identity);
+    for (WorldTransforms::TransformData& data : glowTransforms_.transformDatas_) {
+        data.textureHandle = textureHandle;
     }
 }
 
@@ -544,6 +571,33 @@ void EnemyManager::Draw() {
         }
     }
 
+    // 凍っていない敵の光の板を、加算で1回のインスタンス描画にまとめて登録する
+    uint32_t glowCount = BuildGlowInstances();
+    if (glowCount > 0) {
+        renderQueue_->SubmitInstancing(glowPlateModel_, glowCount, glowTransforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
+    }
+
     // 敵の弾
     bulletPool_->Draw(renderQueue_);
+}
+
+uint32_t EnemyManager::BuildGlowInstances() {
+    uint32_t count = 0;
+    for (EnemyPool& pool : pools_) {
+        for (std::unique_ptr<Enemy>& enemy : pool.enemies) {
+            // 凍った敵は光らせない
+            if (!enemy->IsActive() || enemy->IsFrozen()) {
+                continue;
+            }
+
+            // 板のモデルは半径1のXZ平面。見た目の大きさに倍率を掛けて広げ、体の少し下へ寝かせて置く
+            float half = (std::max)(enemy->GetVisualScale() * glowScale_, 0.001f);
+            Vector3 position = { enemy->GetPosition().x, glowHeight_, enemy->GetPosition().z };
+            WorldTransforms::TransformData& data = glowTransforms_.transformDatas_[count];
+            data.worldMatrix = Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, 0.0f, 0.0f }, { half, 1.0f, half });
+            data.color = glowColor_;
+            ++count;
+        }
+    }
+    return count;
 }

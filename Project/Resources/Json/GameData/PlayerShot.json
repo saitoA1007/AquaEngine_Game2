@@ -1,6 +1,8 @@
 {
     "PlayerShot": {
         "Flight": {
+            "isSplitDoubling": false,
+            "maxFanAngleDeg": 90.0,
             "maxSplitCount": 16,
             "shotRange": 24.0,
             "shotSpeed": 15.0,
