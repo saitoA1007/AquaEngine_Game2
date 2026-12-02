@@ -46,6 +46,7 @@ void PlayerShotManager::RegisterDebugParameters() {
     const std::string kViewGroup = "View";
     const std::string kScreenGroup = "Screen";
     const std::string kDeflectGroup = "Deflect";
+    const std::string kSplitGroup = "Split";
 
     debugParam_ = std::make_unique<DebugParameter>(kDebugName);
 
@@ -72,6 +73,14 @@ void PlayerShotManager::RegisterDebugParameters() {
     debugParam_->Register("color", color_, 1, kViewGroup);
     debugParam_->Register("glowSize", glowSize_, 2, kViewGroup);
     debugParam_->Register("glowColor", glowColor_, 3, kViewGroup);
+
+    // 分裂弾の見た目（保存済みのJSONにキーがなければ、ここの初期値が使われる）
+    debugParam_->Register("splitColor", splitColor_, 0, kSplitGroup);
+    debugParam_->Register("splitGlowColor", splitGlowColor_, 1, kSplitGroup);
+    debugParam_->Register("splitGlowSize", splitGlowSize_, 2, kSplitGroup);
+    debugParam_->Register("splitGlowBackOffset", splitGlowBackOffset_, 3, kSplitGroup);
+    debugParam_->Register("birthScale", birthScale_, 4, kSplitGroup);
+    debugParam_->Register("birthTime", birthTime_, 5, kSplitGroup);
 
     // 画面の外で消す位置
     debugParam_->Register("screenMargin", screenMargin_, 0, kScreenGroup);
@@ -113,6 +122,7 @@ void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction
     shot->generation = generation;
     shot->isDeflected = false;
     shot->deflectElapsed = 0.0f;
+    shot->age = 0.0f;
     shot->isActive = true;
 }
 
@@ -135,6 +145,9 @@ void PlayerShotManager::UpdateShots(float fieldRadius) {
         if (!shot.isActive) {
             continue;
         }
+
+        // 出た瞬間に光る見た目のため、出てからの時間を進める
+        shot.age += deltaTime;
 
         // 跳ね返っている弾は当たりを調べず、時間が過ぎたら消すだけにする
         if (shot.isDeflected) {
@@ -214,6 +227,17 @@ float PlayerShotManager::CalculateDeflectProgress(const Shot& shot) const {
         return 0.0f;
     }
     return std::clamp(shot.deflectElapsed / deflectTime_, 0.0f, 1.0f);
+}
+
+float PlayerShotManager::CalculateBirthScale(const Shot& shot) const {
+    // 自機の弾は大きくしない。時間が0以下なら光らせない（0除算を避ける）
+    if (!IsSplitShot(shot) || birthTime_ <= 0.0f) {
+        return 1.0f;
+    }
+
+    // 出た瞬間のbirthScaleから、birthTime秒で1へ直線で戻す
+    float progress = std::clamp(shot.age / birthTime_, 0.0f, 1.0f);
+    return birthScale_ + (1.0f - birthScale_) * progress;
 }
 
 void PlayerShotManager::HitEnemy(Shot& shot) {
@@ -343,9 +367,9 @@ uint32_t PlayerShotManager::BuildIcicleInstances() {
             continue;
         }
 
-        // 跳ね返っている弾は、回りながら縮んで消える
+        // 跳ね返っている弾は、回りながら縮んで消える。分裂弾は出た瞬間だけ大きくする
         float deflectProgress = CalculateDeflectProgress(shot);
-        float shotScale = scale_ * (1.0f - deflectProgress);
+        float shotScale = scale_ * (1.0f - deflectProgress) * CalculateBirthScale(shot);
         Vector3 scale = { shotScale, shotScale, shotScale };
         float spin = deflectSpinSpeed_ * shot.deflectElapsed; // 跳ね返っていない弾は経過が0なので回らない
 
@@ -355,7 +379,8 @@ uint32_t PlayerShotManager::BuildIcicleInstances() {
 
         WorldTransforms::TransformData& data = transforms_.transformDatas_[count];
         data.worldMatrix = Matrix4x4::MakeScaleMatrix(scale) * Matrix4x4::MakeRotateYMatrix(yaw) * Matrix4x4::MakeTranslateMatrix(position);
-        data.color = color_;
+        // 分裂弾は白くして、自機の弾と見分けられるようにする
+        data.color = IsSplitShot(shot) ? splitColor_ : color_;
         ++count;
     }
     return count;
@@ -371,17 +396,22 @@ uint32_t PlayerShotManager::BuildGlowInstances() {
             continue;
         }
 
-        // 板のモデルは半径1のXZ平面なので、幅（X）と長さ（Z）の半分を掛ける。跳ね返っている弾はつららと同じく縮める
-        float shrink = 1.0f - CalculateDeflectProgress(shot);
-        Vector3 scale = { glowSize_.x * 0.5f * shrink, 1.0f, glowSize_.y * 0.5f * shrink };
+        // 分裂弾は白い長い筋にし、進む向きの逆へずらして弾の後ろに残す。自機の弾は今のまま弾の真下に置く
+        bool isSplit = IsSplitShot(shot);
+        const Vector2& size = isSplit ? splitGlowSize_ : glowSize_;
+        float backOffset = isSplit ? splitGlowBackOffset_ : 0.0f;
+
+        // 板のモデルは半径1のXZ平面なので、幅（X）と長さ（Z）の半分を掛ける。跳ね返っている弾はつららと同じく縮め、分裂弾は出た瞬間だけ大きくする
+        float shrink = (1.0f - CalculateDeflectProgress(shot)) * CalculateBirthScale(shot);
+        Vector3 scale = { size.x * 0.5f * shrink, 1.0f, size.y * 0.5f * shrink };
 
         // 長さの軸（+Z）を、つららと同じく進む向きへ回す（跳ね返っている弾も回さず、進む向きにそろえる）
         float yaw = std::atan2(shot.direction.x, shot.direction.y);
-        Vector3 position = { shot.position.x, height, shot.position.z };
+        Vector3 position = { shot.position.x - shot.direction.x * backOffset, height, shot.position.z - shot.direction.y * backOffset };
 
         WorldTransforms::TransformData& data = glowTransforms_.transformDatas_[count];
         data.worldMatrix = Matrix4x4::MakeScaleMatrix(scale) * Matrix4x4::MakeRotateYMatrix(yaw) * Matrix4x4::MakeTranslateMatrix(position);
-        data.color = glowColor_;
+        data.color = isSplit ? splitGlowColor_ : glowColor_;
         ++count;
     }
     return count;

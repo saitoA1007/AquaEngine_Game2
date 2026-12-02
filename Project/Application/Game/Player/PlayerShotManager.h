@@ -23,6 +23,7 @@
 /// 凍っていない中ボスに自機の弾（段数0）が当たると、弾は消えずに跳ね返り、当たった向きと反対へ短く飛んで回りながら縮んで消える。
 /// 跳ね返った弾は当たりを調べない。当たった所には火花のエフェクトを出す。分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
 /// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない（中ボスの弾と同じScreenUtilityの判定を使う）。
+/// 分裂弾（段数1以上）は自機の弾と見分けられるよう、白く光り、後ろに光の筋を引き、出た瞬間に大きく光る（調整値のサブグループSplit）。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
 class PlayerShotManager : public GameEngine::IGameObject {
@@ -92,6 +93,7 @@ private:
         uint32_t generation = 0;                 // 何回目の分裂でできた弾か（自機の弾は0）
         bool isDeflected = false;                // 中ボスに弾かれて跳ね返っているか（当たりを調べない）
         float deflectElapsed = 0.0f;             // 跳ね返ってからの時間（秒）
+        float age = 0.0f;                        // 出てからの時間（秒。ゲームの時間で進める）
         bool isActive = false;                   // 飛んでいるか
     };
 
@@ -143,6 +145,18 @@ private:
     /// 跳ね返りの進み具合（0〜1）を求める。跳ね返っていない弾は0。
     /// </summary>
     float CalculateDeflectProgress(const Shot& shot) const;
+
+    /// <summary>
+    /// 分裂弾（段数1以上）かを返す。分裂弾は自機の弾と見分けられるよう、白く光り、光の筋を引き、出た瞬間に大きく光る。
+    /// </summary>
+    static bool IsSplitShot(const Shot& shot) { return shot.generation > 0; }
+
+    /// <summary>
+    /// 出た瞬間に大きく光る倍率を求める。分裂弾は出た瞬間にbirthScale、birthTime秒で1へ直線で戻る。
+    /// 自機の弾と、birthTimeが0以下のときは常に1。
+    /// </summary>
+    /// <returns>つららと光の板の大きさに掛ける倍率</returns>
+    float CalculateBirthScale(const Shot& shot) const;
 
     /// <summary>
     /// 弾と重なる敵がいれば、いちばん近い1体に当てて弾を消す。割れた場合は分裂の予約を残す。
@@ -203,6 +217,7 @@ private:
 
     /// <summary>
     /// 飛んでいる弾の光の板の行列と色を詰める。板は進む向きに長く伸ばし、つららの下へ置く。
+    /// 分裂弾の板は長い筋にし、進む向きの逆へずらして弾の後ろに残して見せる。
     /// </summary>
     /// <returns>詰めた板の数</returns>
     uint32_t BuildGlowInstances();
@@ -236,6 +251,14 @@ private:
     // 調整値（光のにじみ）
     Vector2 glowSize_ = { 0.35f, 0.9f };            // 板の幅・長さ（ワールド単位。長さを進む向きに合わせる）
     Vector4 glowColor_ = { 0.3f, 0.7f, 1.0f, 0.6f };// 板の色（濃い水色を薄く加算する）
+
+    // 調整値（分裂弾の見た目。自機の弾と見分けるため。自機の弾には使わない）
+    Vector4 splitColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };     // 分裂弾のつららの色（白）
+    Vector4 splitGlowColor_ = { 1.0f, 1.0f, 1.0f, 0.9f }; // 分裂弾の光の板の色（白）
+    Vector2 splitGlowSize_ = { 0.35f, 2.4f };             // 分裂弾の光の板の幅・長さ（ワールド単位。長く伸ばして筋にする）
+    float splitGlowBackOffset_ = 0.75f;                   // 分裂弾の光の板を進む向きの逆へずらす距離（ワールド単位）
+    float birthScale_ = 2.0f;                             // 分裂弾が出た瞬間の大きさの倍率
+    float birthTime_ = 0.12f;                             // 出た瞬間の倍率が1に戻るまでの時間（秒）
 
     // 定数
     static constexpr uint32_t kMaxShots = 512;      // 事前に確保する弾の数（満杯なら撃たない・分裂しない）
