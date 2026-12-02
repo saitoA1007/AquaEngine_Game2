@@ -191,12 +191,14 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Scene\TestScene.cpp" />
     <ClCompile Include="Application\Scene\TitleScene.cpp" />
     <ClCompile Include="Application\Game\Camera\GameCamera.cpp" />
+    <ClCompile Include="Application\Game\Camera\ScreenUtility.cpp" />
     <ClCompile Include="Application\Game\Field\Field.cpp" />
     <ClCompile Include="Application\Game\Field\FieldScenery.cpp" />
     <ClCompile Include="Application\Game\Player\Player.cpp" />
     <ClCompile Include="Application\Game\Player\PlayerView.cpp" />
     <ClCompile Include="Application\Game\Effect\ShatterEffectManager.cpp" />
     <ClCompile Include="Application\Game\Effect\SplitFlashEffect.cpp" />
+    <ClCompile Include="Application\Game\Effect\EffectPool.cpp" />
     <ClCompile Include="Application\Game\Player\PadVibration.cpp" />
     <ClCompile Include="Application\Game\Player\PlayerShotManager.cpp" />
     <ClCompile Include="Application\Game\Player\GameScreen.cpp" />
@@ -641,6 +643,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Scene\TestScene.h" />
     <ClInclude Include="Application\Scene\TitleScene.h" />
     <ClInclude Include="Application\Game\Camera\GameCamera.h" />
+    <ClInclude Include="Application\Game\Camera\ScreenUtility.h" />
     <ClInclude Include="Application\Game\Field\Field.h" />
     <ClInclude Include="Application\Game\Field\FieldScenery.h" />
     <ClInclude Include="Application\Game\Player\Player.h" />
@@ -648,6 +651,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Player\PlayerView.h" />
     <ClInclude Include="Application\Game\Effect\ShatterEffectManager.h" />
     <ClInclude Include="Application\Game\Effect\SplitFlashEffect.h" />
+    <ClInclude Include="Application\Game\Effect\EffectPool.h" />
     <ClInclude Include="Application\Game\Player\PadVibration.h" />
     <ClInclude Include="Application\Game\Player\PlayerShotManager.h" />
     <ClInclude Include="Application\Game\Player\GameScreen.h" />

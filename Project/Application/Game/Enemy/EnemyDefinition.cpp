@@ -22,14 +22,14 @@ namespace {
     /// 全方位の中ボスが必須とする追加の値の名前。
     /// </summary>
     std::vector<std::string> GetRadialBossExtraNames() {
-        return { "fireInterval", "bulletCount", "bulletSpeed", "bulletRange", "bulletDamage" };
+        return { "fireInterval", "bulletCount", "bulletSpeed" };
     }
 
     /// <summary>
     /// レーザーの中ボスが必須とする追加の値の名前。
     /// </summary>
     std::vector<std::string> GetLaserBossExtraNames() {
-        return { "keepDistance", "orbitSpeed", "attackInterval", "chargeTime", "fireTime", "laserWidth", "laserLength", "laserDamage" };
+        return { "keepDistance", "attackInterval", "chargeTime", "fireTime", "laserCount", "laserAngleDeg", "laserWidth" };
     }
 }
 
@@ -52,11 +52,12 @@ std::vector<std::string> EnemyDefinitionIO::GetRequiredExtraNames(const std::str
     if (kind == "Shooter") {
         return { "fireInterval", "bulletSpeed", "bulletRange", "shotDamage", "keepDistance" };
     }
-    // 全方位の中ボスは、発射の間隔、1回の弾の数、弾の速さ・射程・ダメージを持つ
+    // 全方位の中ボスは、発射の間隔、1回の弾の数、弾の速さを持つ（射程は画面の外まで、ダメージは1で固定。移動速度は行のmoveSpeed）
     if (kind == "BossRadial") {
         return GetRadialBossExtraNames();
     }
-    // レーザーの中ボスは、保つ距離、回る速さ、攻撃の間隔、予告と発射の時間、レーザーの太さ・長さ・ダメージを持つ
+    // レーザーの中ボスは、保つ距離、攻撃の間隔、予告と発射の時間、レーザーの本数・扇の隣との角度（度）・太さを持つ
+    // （長さはフィールドの端まで、ダメージは1で固定。回る速さは行のmoveSpeed）
     if (kind == "BossLaser") {
         return GetLaserBossExtraNames();
     }

@@ -18,8 +18,6 @@ void RadialBossAttack::Load(const EnemyDefinition& definition) {
     fireInterval_ = (std::max)(extras.at("fireInterval"), kMinFireInterval);
     bulletCount_ = (std::max)(static_cast<int32_t>(extras.at("bulletCount")), 1);
     bulletSpeed_ = extras.at("bulletSpeed");
-    bulletRange_ = extras.at("bulletRange");
-    bulletDamage_ = static_cast<int32_t>(extras.at("bulletDamage"));
 }
 
 bool RadialBossAttack::Update(const EnemyContext& context, const EnemyDefinition& definition, Vector3& position, Vector3& moveDirection) {
@@ -57,6 +55,9 @@ void RadialBossAttack::Fire(const EnemyContext& context, const Vector3& position
         return;
     }
 
+    // 撃つ瞬間に、中ボスから炎の輪を広げる
+    context.bossBulletPool->PlayFireRing(position);
+
     // 1発目を自機の方向にして、一周を弾の数で均等に分ける
     float baseAngle = std::atan2(toPlayer.z, toPlayer.x);
     float step = 2.0f * std::numbers::pi_v<float> / static_cast<float>(bulletCount_);
@@ -66,7 +67,7 @@ void RadialBossAttack::Fire(const EnemyContext& context, const Vector3& position
 
         // 弾は体の縁から撃ち出す
         Vector3 muzzle = { position.x + direction.x * radius, 0.0f, position.z + direction.z * radius };
-        context.bossBulletPool->Fire(muzzle, direction, bulletSpeed_, bulletRange_, bulletDamage_);
+        context.bossBulletPool->Fire(muzzle, direction, bulletSpeed_);
     }
 }
 
@@ -74,16 +75,16 @@ void RadialBossAttack::Fire(const EnemyContext& context, const Vector3& position
 // 型2「レーザー」
 //==============================================================================
 
-void LaserBossAttack::Load(const EnemyDefinition& definition) {
+void LaserBossAttack::Load(const EnemyDefinition& definition, uint32_t ownerSerial) {
     const std::map<std::string, float>& extras = definition.extras;
     keepDistance_ = extras.at("keepDistance");
-    orbitSpeed_ = extras.at("orbitSpeed");
     attackInterval_ = (std::max)(extras.at("attackInterval"), 0.0f);
     chargeTime_ = (std::max)(extras.at("chargeTime"), 0.0f);
     fireTime_ = (std::max)(extras.at("fireTime"), 0.0f);
+    laserCount_ = (std::max)(static_cast<int32_t>(extras.at("laserCount")), 1);
+    laserAngleDeg_ = extras.at("laserAngleDeg");
     laserWidth_ = (std::max)(extras.at("laserWidth"), 0.0f);
-    laserLength_ = (std::max)(extras.at("laserLength"), 0.0f);
-    laserDamage_ = static_cast<int32_t>(extras.at("laserDamage"));
+    ownerSerial_ = ownerSerial;
 }
 
 void LaserBossAttack::Reset() {
@@ -105,7 +106,7 @@ bool LaserBossAttack::Update(const EnemyContext& context, const EnemyDefinition&
         Move(context, definition, position, moveDirection);
         if (stepTimer_ >= attackInterval_ && StartCharge(context, position)) {
             moveDirection = { 0.0f, 0.0f, 0.0f };
-            SubmitBeam(context, position, false);
+            SubmitBeams(context, position, false);
         }
         return false;
     }
@@ -120,7 +121,7 @@ bool LaserBossAttack::Update(const EnemyContext& context, const EnemyDefinition&
             stepTimer_ = 0.0f;
             hasHit_ = false;
         }
-        SubmitBeam(context, position, step_ == Step::kFire);
+        SubmitBeams(context, position, step_ == Step::kFire);
         return false;
     }
 
@@ -129,7 +130,7 @@ bool LaserBossAttack::Update(const EnemyContext& context, const EnemyDefinition&
         Reset();
         return true;
     }
-    SubmitBeam(context, position, true);
+    SubmitBeams(context, position, true);
     return false;
 }
 
@@ -146,18 +147,18 @@ void LaserBossAttack::Move(const EnemyContext& context, const EnemyDefinition& d
     Vector3 toPlayer = { dx / distance, 0.0f, dz / distance };
 
     // 保つ距離より遠ければ近づき、近ければ離れる。保つ距離を越えて進まないよう、差の大きさまでにする
+    float step = definition.moveSpeed * context.deltaTime;
     float gap = distance - keepDistance_;
     float sign = (gap > 0.0f) ? 1.0f : -1.0f;
-    float radialStep = sign * (std::min)(definition.moveSpeed * context.deltaTime, std::abs(gap));
+    float radialStep = sign * (std::min)(step, std::abs(gap));
 
-    // 自機の周りを回る。角速度に距離を掛けて、円周に沿って進む量にする
+    // 自機の周りを、移動速度で円周に沿って回る（回る向きは1つに固定）
     Vector3 tangent = { -toPlayer.z, 0.0f, toPlayer.x };
-    float tangentialStep = orbitSpeed_ * distance * context.deltaTime;
 
     Vector3 move = {
-        toPlayer.x * radialStep + tangent.x * tangentialStep,
+        toPlayer.x * radialStep + tangent.x * step,
         0.0f,
-        toPlayer.z * radialStep + tangent.z * tangentialStep
+        toPlayer.z * radialStep + tangent.z * step
     };
     position.x += move.x;
     position.z += move.z;
@@ -186,23 +187,49 @@ bool LaserBossAttack::StartCharge(const EnemyContext& context, const Vector3& po
     return true;
 }
 
-void LaserBossAttack::SubmitBeam(const EnemyContext& context, const Vector3& position, bool isFiring) {
+float LaserBossAttack::CalculateLengthToFieldEdge(const Vector3& origin, const Vector3& direction, float fieldRadius) {
+    // 根元+向き×長さ が半径の円に乗る長さを、2次方程式 長さ^2 + 2b長さ + c = 0 の大きい方の解で求める
+    float b = origin.x * direction.x + origin.z * direction.z;
+    float c = origin.x * origin.x + origin.z * origin.z - fieldRadius * fieldRadius;
+    float discriminant = b * b - c;
+    if (discriminant < 0.0f) {
+        return 0.0f;
+    }
+    return (std::max)(-b + std::sqrt(discriminant), 0.0f);
+}
+
+void LaserBossAttack::SubmitBeams(const EnemyContext& context, const Vector3& position, bool isFiring) {
     // レーザーを出す先がなければ出さない
     if (context.bossLaserPool == nullptr) {
         return;
     }
 
-    BossLaserBeam beam;
-    beam.origin = { position.x, 0.0f, position.z };
-    beam.direction = aimDirection_;
-    beam.width = laserWidth_;
-    beam.length = laserLength_;
-    beam.isFiring = isFiring;
-    beam.elapsed = stepTimer_;
-    beam.damage = laserDamage_;
+    // 扇の中央が自機の方向になるよう、番号を中央からのずれに直して回す
+    float radiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+    float center = static_cast<float>(laserCount_ - 1) * 0.5f;
+    for (int32_t i = 0; i < laserCount_; ++i) {
+        float angle = (static_cast<float>(i) - center) * laserAngleDeg_ * radiansPerDegree;
+        float cosine = std::cos(angle);
+        float sine = std::sin(angle);
 
-    // 1回の発射で1回だけ当てる
-    if (context.bossLaserPool->Submit(beam, !hasHit_)) {
-        hasHit_ = true;
+        BossLaserBeam beam;
+        beam.origin = { position.x, 0.0f, position.z };
+        beam.direction = {
+            aimDirection_.x * cosine - aimDirection_.z * sine,
+            0.0f,
+            aimDirection_.x * sine + aimDirection_.z * cosine
+        };
+        beam.width = laserWidth_;
+        beam.length = CalculateLengthToFieldEdge(beam.origin, beam.direction, context.fieldRadius);
+        beam.isFiring = isFiring;
+        beam.elapsed = stepTimer_;
+        beam.duration = isFiring ? fireTime_ : chargeTime_;
+        beam.ownerSerial = ownerSerial_;
+        beam.index = i;
+
+        // 1回の発射で1回だけ当てる（扇のどれかが当たったら、残りの本とこの後のフレームは当てない）
+        if (context.bossLaserPool->Submit(beam, !hasHit_)) {
+            hasHit_ = true;
+        }
     }
 }

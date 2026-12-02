@@ -246,6 +246,9 @@
     <ClCompile Include="Application\Game\Camera\GameCamera.cpp">
       <Filter>Application\Game\Camera</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Camera\ScreenUtility.cpp">
+      <Filter>Application\Game\Camera</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Field\Field.cpp">
       <Filter>Application\Game\Field</Filter>
     </ClCompile>
@@ -346,6 +349,9 @@
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Effect\SplitFlashEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Effect\EffectPool.cpp">
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Player\PadVibration.cpp">
@@ -899,6 +905,9 @@
     <ClInclude Include="Application\Game\Camera\GameCamera.h">
       <Filter>Application\Game\Camera</Filter>
     </ClInclude>
+    <ClInclude Include="Application\Game\Camera\ScreenUtility.h">
+      <Filter>Application\Game\Camera</Filter>
+    </ClInclude>
     <ClInclude Include="Application\Game\Field\Field.h">
       <Filter>Application\Game\Field</Filter>
     </ClInclude>
@@ -1008,6 +1017,9 @@
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\SplitFlashEffect.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\EffectPool.h">
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Player\PadVibration.h">

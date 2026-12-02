@@ -19,6 +19,7 @@ enum class EnemyState {
 struct EnemyContext {
     float deltaTime = 0.0f;                          // 経過時間（秒）
     Vector3 playerPosition = { 0.0f, 0.0f, 0.0f };   // プレイヤーの位置
+    float fieldRadius = 0.0f;                        // フィールドの半径（中心は原点。中ボスのレーザーの長さに使う）
     EnemyBulletPool* bulletPool = nullptr;           // 弾を撃つ先（EnemyManagerが所有する）
     BossBulletPool* bossBulletPool = nullptr;        // 中ボスの弾を撃つ先（EnemyManagerが所有する）
     BossLaserPool* bossLaserPool = nullptr;          // 中ボスのレーザーと予告を出す先（EnemyManagerが所有する）

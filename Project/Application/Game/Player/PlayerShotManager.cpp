@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "PlayerShotManager.h"
 #include "FPSCounter.h"
+#include "Application/Game/Camera/ScreenUtility.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -8,11 +9,14 @@
 #include <stdexcept>
 using namespace GameEngine;
 
-PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera, ShatterEffectManager* shatterEffect)
-    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager), shatterEffect_(shatterEffect), camera_(camera) {
-    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr || camera_ == nullptr || shatterEffect_ == nullptr) {
-        throw std::runtime_error("PlayerShotManager: model, enemy manager, camera or shatter effect is null");
+PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera, EffectsManager* effectsManager)
+    : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager), camera_(camera) {
+    if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr || camera_ == nullptr) {
+        throw std::runtime_error("PlayerShotManager: model, enemy manager or camera is null");
     }
+
+    // 弾かれたときの火花は、ゲームの途中で作らないよう、ここでまとめて作る（アセットがなければ何も出さない）
+    sparkEffects_ = std::make_unique<EffectPool>(effectsManager, kSparkEffectName, kSparkCount);
 
     // 弾は上限まで事前に確保し、撃つたびに確保しない
     shots_.resize(kMaxShots);
@@ -41,6 +45,7 @@ void PlayerShotManager::RegisterDebugParameters() {
     const std::string kHitGroup = "Hit";
     const std::string kViewGroup = "View";
     const std::string kScreenGroup = "Screen";
+    const std::string kDeflectGroup = "Deflect";
 
     debugParam_ = std::make_unique<DebugParameter>(kDebugName);
 
@@ -56,7 +61,11 @@ void PlayerShotManager::RegisterDebugParameters() {
 
     // 当たり
     debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
-    debugParam_->Register("deflectShardScale", deflectShardScale_, 1, kHitGroup);
+
+    // 中ボスに弾かれたときの跳ね返り（保存済みのJSONにキーがなければ、ここの初期値が使われる）
+    debugParam_->Register("deflectTime", deflectTime_, 0, kDeflectGroup);
+    debugParam_->Register("deflectDistance", deflectDistance_, 1, kDeflectGroup);
+    debugParam_->Register("deflectSpinSpeed", deflectSpinSpeed_, 2, kDeflectGroup);
 
     // 見た目
     debugParam_->Register("scale", scale_, 0, kViewGroup);
@@ -72,6 +81,9 @@ void PlayerShotManager::RegisterDebugParameters() {
 
 void PlayerShotManager::Update() {
     debugParam_->ApplyIfDirty();
+
+    // 火花はゲームの時間で進める（ゲームオーバー中は止まる）
+    sparkEffects_->Update(FpsCounter::GetGameDeltaTime());
 }
 
 PlayerShotManager::Shot* PlayerShotManager::AcquireShot() {
@@ -99,6 +111,8 @@ void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction
     shot->remainingRange = range;
     shot->chainId = chainId;
     shot->generation = generation;
+    shot->isDeflected = false;
+    shot->deflectElapsed = 0.0f;
     shot->isActive = true;
 }
 
@@ -119,6 +133,12 @@ void PlayerShotManager::UpdateShots(float fieldRadius) {
 
     for (Shot& shot : shots_) {
         if (!shot.isActive) {
+            continue;
+        }
+
+        // 跳ね返っている弾は当たりを調べず、時間が過ぎたら消すだけにする
+        if (shot.isDeflected) {
+            MoveDeflectedShot(shot, deltaTime);
             continue;
         }
 
@@ -152,27 +172,48 @@ void PlayerShotManager::MoveShot(Shot& shot, float deltaTime, float fieldRadius)
         return;
     }
 
-    // 画面の外へ出たら消える（見えない敵に当たらないよう、当たりの判定の前に消す）
-    if (IsOutsideScreen(shot.position)) {
+    // 画面の外へ出たら消える（見えない敵に当たらないよう、当たりの判定の前に消す）。弾の高さの位置で調べる。
+    // GameScene::Updateではカメラの追従が弾の後なので、ここで読むのは前のフレームの行列になり、追従の1フレーム分だけずれる
+    Vector3 viewPosition = { shot.position.x, kShotHeight, shot.position.z };
+    if (ScreenUtility::IsOutsideScreen(*camera_, viewPosition, screenMargin_)) {
         shot.isActive = false;
     }
 }
 
-bool PlayerShotManager::IsOutsideScreen(const Vector3& position) const {
-    // ComboPopupView::WorldToScreenと同じ式で、弾の高さの位置を画面の座標（px）へ直す。
-    // GameScene::Updateではカメラの追従が弾の後なので、ここで読むのは前のフレームの行列になり、追従の1フレーム分だけずれる
-    Vector3 world = { position.x, kShotHeight, position.z };
-    Vector3 ndc = Matrix4x4::Transform(world, camera_->GetVPMatrix());
-    Vector2 screen = { (ndc.x * 0.5f + 0.5f) * kScreenWidth, (1.0f - (ndc.y * 0.5f + 0.5f)) * kScreenHeight };
+void PlayerShotManager::MoveDeflectedShot(Shot& shot, float deltaTime) const {
+    shot.deflectElapsed += deltaTime;
 
-    // 余白の分だけ画面の外側へ広げた範囲の外なら、画面の外とする
-    if (screen.x < -screenMargin_ || screen.x > kScreenWidth + screenMargin_) {
-        return true;
+    // 跳ね返りの時間が過ぎたら消える
+    if (shot.deflectElapsed >= deflectTime_) {
+        shot.isActive = false;
+        return;
     }
-    if (screen.y < -screenMargin_ || screen.y > kScreenHeight + screenMargin_) {
-        return true;
+
+    // 跳ね返りの時間で跳ね返りの距離を飛ぶ速さで進む
+    float speed = deflectDistance_ / deflectTime_;
+    shot.position.x += shot.direction.x * speed * deltaTime;
+    shot.position.z += shot.direction.y * speed * deltaTime;
+}
+
+void PlayerShotManager::Deflect(Shot& shot) {
+    // 当たった所に火花を出す
+    sparkEffects_->Play({ shot.position.x, kShotHeight, shot.position.z });
+
+    // 当たった向きと反対へ向け、跳ね返りの状態にする（時間が0以下なら跳ね返らずに消す）
+    if (deflectTime_ <= 0.0f) {
+        shot.isActive = false;
+        return;
     }
-    return false;
+    shot.direction = { -shot.direction.x, -shot.direction.y };
+    shot.isDeflected = true;
+    shot.deflectElapsed = 0.0f;
+}
+
+float PlayerShotManager::CalculateDeflectProgress(const Shot& shot) const {
+    if (!shot.isDeflected || deflectTime_ <= 0.0f) {
+        return 0.0f;
+    }
+    return std::clamp(shot.deflectElapsed / deflectTime_, 0.0f, 1.0f);
 }
 
 void PlayerShotManager::HitEnemy(Shot& shot) {
@@ -206,14 +247,14 @@ void PlayerShotManager::HitEnemy(Shot& shot) {
         return;
     }
 
-    // 当たった弾は消える
-    shot.isActive = false;
-
-    // 中ボスに弾かれた弾は、当たった位置で小さく砕ける。分裂も命中の通知（振動）もしない
+    // 中ボスに弾かれた弾は消さずに跳ね返らせ、火花を出す。分裂も命中の通知（振動）もしない
     if (result == ShotHitResult::kDeflected) {
-        shatterEffect_->Spawn(shot.position, deflectShardScale_);
+        Deflect(shot);
         return;
     }
+
+    // 当たった弾は消える
+    shot.isActive = false;
     if (result == ShotHitResult::kShattered) {
         splits_.push_back({ enemyPosition, shot.direction, shot.chainId, shot.generation });
     }
@@ -296,16 +337,20 @@ float PlayerShotManager::CalculateSplitStep(int32_t count) const {
 }
 
 uint32_t PlayerShotManager::BuildIcicleInstances() {
-    Vector3 scale = { scale_, scale_, scale_ };
-
     uint32_t count = 0;
     for (const Shot& shot : shots_) {
         if (!shot.isActive) {
             continue;
         }
 
+        // 跳ね返っている弾は、回りながら縮んで消える
+        float deflectProgress = CalculateDeflectProgress(shot);
+        float shotScale = scale_ * (1.0f - deflectProgress);
+        Vector3 scale = { shotScale, shotScale, shotScale };
+        float spin = deflectSpinSpeed_ * shot.deflectElapsed; // 跳ね返っていない弾は経過が0なので回らない
+
         // つららの先端（+Z）が進む向きへ向くように、Y軸まわりにだけ回す。+ZはY軸まわりの回転θで(sinθ, cosθ)へ向く
-        float yaw = std::atan2(shot.direction.x, shot.direction.y);
+        float yaw = std::atan2(shot.direction.x, shot.direction.y) + spin;
         Vector3 position = { shot.position.x, kShotHeight, shot.position.z };
 
         WorldTransforms::TransformData& data = transforms_.transformDatas_[count];
@@ -317,9 +362,6 @@ uint32_t PlayerShotManager::BuildIcicleInstances() {
 }
 
 uint32_t PlayerShotManager::BuildGlowInstances() {
-    // 板のモデルは半径1のXZ平面なので、幅（X）と長さ（Z）の半分を掛ける
-    Vector3 scale = { glowSize_.x * 0.5f, 1.0f, glowSize_.y * 0.5f };
-
     // つららの下面よりさらに少し下に敷き、同じ高さで重なってちらつかないようにする
     float height = kShotHeight - (kIcicleHalfHeight * scale_ + kGlowGap);
 
@@ -329,7 +371,11 @@ uint32_t PlayerShotManager::BuildGlowInstances() {
             continue;
         }
 
-        // 長さの軸（+Z）を、つららと同じく進む向きへ回す
+        // 板のモデルは半径1のXZ平面なので、幅（X）と長さ（Z）の半分を掛ける。跳ね返っている弾はつららと同じく縮める
+        float shrink = 1.0f - CalculateDeflectProgress(shot);
+        Vector3 scale = { glowSize_.x * 0.5f * shrink, 1.0f, glowSize_.y * 0.5f * shrink };
+
+        // 長さの軸（+Z）を、つららと同じく進む向きへ回す（跳ね返っている弾も回さず、進む向きにそろえる）
         float yaw = std::atan2(shot.direction.x, shot.direction.y);
         Vector3 position = { shot.position.x, height, shot.position.z };
 
@@ -342,6 +388,9 @@ uint32_t PlayerShotManager::BuildGlowInstances() {
 }
 
 void PlayerShotManager::Draw() {
+    // 火花は弾が消えた後も残るので、弾の有無にかかわらず描く
+    sparkEffects_->Draw();
+
     uint32_t icicleCount = BuildIcicleInstances();
 
     // 飛んでいる弾がなければ登録しない

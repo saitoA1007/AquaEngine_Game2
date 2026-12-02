@@ -12,14 +12,17 @@
 #include "Vector3.h"
 #include "Vector4.h"
 #include "Camera.h"
+#include "EffectsManager.h"
 #include "Application/Game/Enemy/EnemyManager.h"
+#include "Application/Game/Effect/EffectPool.h"
 
 /// <summary>
 /// 自機の弾。事前に確保した弾を使い回し、移動・消滅・敵との当たり・分裂・描画を行う。
 /// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを中心にした扇形の分裂弾が出る。
 /// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに増え（調整値で2倍の2、4、8…か、+1の2、3、4…を選ぶ）、上限で止まる。扇の全体の角度にも上限がある。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
-/// 凍っていない中ボスに自機の弾（段数0）が当たると、弾は小さく砕けて消え、分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
-/// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない。
+/// 凍っていない中ボスに自機の弾（段数0）が当たると、弾は消えずに跳ね返り、当たった向きと反対へ短く飛んで回りながら縮んで消える。
+/// 跳ね返った弾は当たりを調べない。当たった所には火花のエフェクトを出す。分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
+/// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない（中ボスの弾と同じScreenUtilityの判定を使う）。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
 class PlayerShotManager : public GameEngine::IGameObject {
@@ -36,17 +39,17 @@ public:
     /// <param name="glowTextureHandle">光のにじみの丸い絵のテクスチャ（circle.png）</param>
     /// <param name="enemyManager">当たりを調べる先。GameObjectManagerが所有し、シーン終了まで有効。</param>
     /// <param name="camera">画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
-    /// <param name="shatterEffect">弾が中ボスに弾かれたときの小さな破片を出す先。GameObjectManagerが所有し、シーン終了まで有効。</param>
-    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera, ShatterEffectManager* shatterEffect);
+    /// <param name="effectsManager">弾が中ボスに弾かれたときの火花のエフェクトの作成元。エンジンが所有し、このオブジェクトより長く生存する。</param>
+    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera, GameEngine::EffectsManager* effectsManager);
     ~PlayerShotManager() override = default;
 
     /// <summary>
-    /// 調整値の反映だけを行う。弾の更新はUpdateShotsで行う。
+    /// 調整値の反映と、火花のエフェクトをゲームの時間で進める。弾の更新はUpdateShotsで行う。
     /// </summary>
     void Update() override;
 
     /// <summary>
-    /// 飛んでいる弾を、つららのモデルと、その下に敷く加算の光の板で描画キューへ登録する。
+    /// 飛んでいる弾を、つららのモデルと、その下に敷く加算の光の板で描画キューへ登録する。火花のエフェクトも登録する。
     /// </summary>
     void Draw() override;
 
@@ -59,6 +62,7 @@ public:
 
     /// <summary>
     /// 弾を進め、敵に当たった弾と、射程を超えた弾、フィールドの外へ出た弾、画面の外へ出た弾を消す。割れた敵からは分裂弾を出す。
+    /// 中ボスに弾かれた弾は、跳ね返りの時間が過ぎたら消す。
     /// 敵の更新後の位置で判定するため、EnemyManager::UpdateEnemiesの後にGameSceneが呼ぶ。
     /// </summary>
     /// <param name="fieldRadius">フィールドの半径（中心は原点）</param>
@@ -86,6 +90,8 @@ private:
         float remainingRange = 0.0f;             // 消えるまでに進める残りの距離
         uint32_t chainId = 0;                    // 連鎖のID（発射元の自機の弾のID）
         uint32_t generation = 0;                 // 何回目の分裂でできた弾か（自機の弾は0）
+        bool isDeflected = false;                // 中ボスに弾かれて跳ね返っているか（当たりを調べない）
+        float deflectElapsed = 0.0f;             // 跳ね返ってからの時間（秒）
         bool isActive = false;                   // 飛んでいるか
     };
 
@@ -124,11 +130,19 @@ private:
     void MoveShot(Shot& shot, float deltaTime, float fieldRadius) const;
 
     /// <summary>
-    /// 弾の位置が画面の外（screenMarginの外側）かを調べる。
+    /// 中ボスに弾かれた弾を、跳ね返りの向きへ進める。跳ね返りの時間が過ぎたら消す。
     /// </summary>
-    /// <param name="position">調べる位置（XZを使い、高さは弾の高さにする）</param>
-    /// <returns>画面の外ならtrue</returns>
-    bool IsOutsideScreen(const Vector3& position) const;
+    void MoveDeflectedShot(Shot& shot, float deltaTime) const;
+
+    /// <summary>
+    /// 中ボスに弾かれた弾を跳ね返りの状態にし、当たった所に火花を出す。
+    /// </summary>
+    void Deflect(Shot& shot);
+
+    /// <summary>
+    /// 跳ね返りの進み具合（0〜1）を求める。跳ね返っていない弾は0。
+    /// </summary>
+    float CalculateDeflectProgress(const Shot& shot) const;
 
     /// <summary>
     /// 弾と重なる敵がいれば、いちばん近い1体に当てて弾を消す。割れた場合は分裂の予約を残す。
@@ -206,7 +220,11 @@ private:
 
     // 調整値（当たり）
     float hitRadius_ = 0.15f;       // 弾の当たりの半径
-    float deflectShardScale_ = 0.3f; // 自機の弾が中ボスに弾かれたときの破片の大きさ（破片の殻の半径）
+
+    // 調整値（中ボスに弾かれたときの跳ね返り）
+    float deflectTime_ = 0.35f;      // 跳ね返ってから消えるまでの時間（秒）
+    float deflectDistance_ = 1.2f;   // 跳ね返って飛ぶ距離（ワールド単位）
+    float deflectSpinSpeed_ = 20.0f; // 跳ね返った弾が回る速さ（Y軸まわり。ラジアン/秒）
 
     // 調整値（画面）
     float screenMargin_ = 0.0f;     // 画面の縁から、弾を消す位置までの距離（px。正で画面の外側へ広げる）
@@ -223,8 +241,8 @@ private:
     static constexpr uint32_t kMaxShots = 512;      // 事前に確保する弾の数（満杯なら撃たない・分裂しない）
     static constexpr float kIcicleHalfHeight = 0.065f; // 倍率1のつららの高さの半分（モデルのyの範囲は-0.065〜+0.065）
     static constexpr float kGlowGap = 0.01f;        // 板をつららの下面からさらに下げる高さ（重なりのちらつき防止）
-    static constexpr float kScreenWidth = 1280.0f;  // 画面の幅（px。ComboPopupViewと同じ）
-    static constexpr float kScreenHeight = 720.0f;  // 画面の高さ（px）
+    static constexpr uint32_t kSparkCount = 16;     // 事前に作る火花のエフェクトの数（同時に出せる上限）
+    inline static const char* kSparkEffectName = "BossDeflectSpark"; // 中ボスに弾かれたときの火花
     inline static const char* kDebugName = "PlayerShot";
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 加算の板を描くパス（敵の弾と同じ）
 
@@ -239,7 +257,6 @@ private:
     GameEngine::Model* model_ = nullptr;            // つららのモデル
     GameEngine::Model* glowPlateModel_ = nullptr;   // 光のにじみの板のモデル
     EnemyManager* enemyManager_ = nullptr;
-    ShatterEffectManager* shatterEffect_ = nullptr; // 弾かれたときの小さな破片
     const GameEngine::Camera* camera_ = nullptr;    // 画面の外かを調べるカメラ
     std::function<void()> hitCallback_;             // 命中の通知先（GameSceneが設定する）
     std::function<void(const Vector3&)> splitCallback_; // 分裂の通知先（GameSceneが設定する）
@@ -248,6 +265,9 @@ private:
     GameEngine::Material material_;                 // 全弾共通の白い材質（色はインスタンスごとに持つ）
     GameEngine::WorldTransforms transforms_;        // つららのインスタンス
     GameEngine::WorldTransforms glowTransforms_;    // 光の板のインスタンス
+
+    // エフェクト（シーンの開始時に作って使い回す）
+    std::unique_ptr<EffectPool> sparkEffects_;      // 中ボスに弾かれたときの火花
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

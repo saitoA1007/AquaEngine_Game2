@@ -168,3 +168,67 @@ A12と同じ作り方(Blender 5.1.2をCLIで`--background --factory-startup`実�
 - `bossBullet.gltf`と`enemyBoss.gltf`のエンジンでの読み込みは、A12と同じ書き出し形式であることまで。
 - レーザーの帯と予告の加算の見え方、白いテクスチャでの帯の端、Y回転の符号(弾とレーザーの向き)はゲームで見ていない。
 - `RemoveBosses`は中ボスを消すが、飛んでいる中ボスの弾は残す(実装子の判断。デバッグ用のため)。
+
+## C4b 中ボスの見せ方・攻撃の見た目・値の整理
+
+### 確定した設計(C4b)
+
+- 凍っていない中ボスに段数0の自機の弾が当たったら、弾は消さずに「弾かれ状態」へ移る。当たった向きと逆へ飛びながら回って縮み、消える。この間は当たりを見ない。中ボスのまわりに朱色の加算の膜(球)が短く出て、当たった所に火花が出る。前の小さい破片(`ShatterEffectManager`)は使わない。
+- 氷の殻は、凍っていない間は下を床に付けたまま縦につぶした形で描き、当たるたびに上へ伸びる。`iceThreshold`回目で凍ったときの殻と同じ形になる。1発目で全身を包まない。色・板・回転は変えていない。
+- レーザーの予告は、発射と同じ幅の帯が`chargeTime`の間に根元から先へ満ちていく(点滅しない)。予告の間は中ボスに炎が集まるチャージが出る。発射は太く出て時間とともに細くなり、当たりの幅も見た目の幅に合わせて細くなる。帯に沿って火の粉、根元と先(フィールドの端)に炎が出る。
+- 全方位の発射の瞬間に、中ボスから炎の輪が床に広がる。
+- 炎の弾は1発ずつ火の粉の尾を引き、自機に当たったら小さく弾ける。弾は画面の外へ出たら消える(フィールドの端では消えない)。
+- レーザーは自機の方向を中心に`laserAngleDeg`ずつ開いた`laserCount`本の扇。長さはフィールドの端まで。1回の発射で受けるダメージは何本当たっても1。
+
+### 敵一覧の値(中ボスの行の`extras`)
+
+| 型 | 値 |
+| --- | --- |
+| 全方位(`BossRadial`) | `fireInterval`、`bulletCount`、`bulletSpeed`、`moveSpeed`(届く範囲=画面の外まで、ダメージ=1で固定) |
+| レーザー(`BossLaser`) | `attackInterval`、`chargeTime`、`fireTime`、`laserCount`、`laserAngleDeg`、`laserWidth`、`keepDistance`、`moveSpeed`(回る速さも`moveSpeed`。長さ=フィールドの端まで、ダメージ=1で固定) |
+| 大ボス(`BossFinal`) | 両方 |
+
+- 消した値: `bulletRange`、`bulletDamage`、`laserLength`、`laserDamage`、`orbitSpeed`。足した値: `laserCount`(1)、`laserAngleDeg`(30)。ほかの値は変えていない。
+- 回る速さを`moveSpeed`へまとめたので、レーザーの中ボスが自機のまわりを回る速さは前(`orbitSpeed`)より遅くなる(実装子の確認事項)。
+
+### 共通の関数
+
+- 画面の外の判定は`Application/Game/Camera/ScreenUtility.h`の`ScreenUtility::WorldToScreen`と`ScreenUtility::IsOutsideScreen`。`PlayerShotManager`(自機の弾。`screenMargin`は前のまま)と`BossBulletPool`(中ボスの弾。`Screen/screenMargin`は別の値)が使う。
+- `ComboPopupView::WorldToScreen`と`ItemView`の同じ計算は今回の範囲の外なので変えていない。
+
+### エフェクト(エンジンのEffect。`Resources/Json/Effects/`と`Resources/Json/GameData/`に新しく足しただけ)
+
+`Application/Game/Effect/EffectPool`がシーンの始まりに数を決めて作り、ゲームの時間で更新する。アセットがないときはログを1回出して何も出さない。色は朱色(1, 0.3, 0.08)・オレンジ(1, 0.55, 0.15)・白の芯(1, 0.95, 0.85)だけ。
+
+| エフェクト | 粒子 | 使う所 | 用意する数 |
+| --- | --- | --- | --- |
+| `BossDeflectSpark` | `BossDeflectSparkDot` | 自機の弾が弾かれた所の火花 | 16 |
+| `BossLaserCharge` | `BossLaserChargeDot` | 予告の間に中ボスへ集まる炎 | 6(中ボス4体分の枠) |
+| `BossLaserEmbers` | `BossLaserEmberDot` | 発射の帯に沿った火の粉(出す点をコードが帯の上で動かす) | 24 |
+| `BossLaserFlame` | `BossLaserFlameDot` | 発射の根元と先の炎 | 48 |
+| `BossRadialRing` | `BossRadialRingWave`、`BossRadialRingSpark` | 全方位の発射の輪 | 4 |
+| `BossBulletTrail` | `BossBulletTrailDot` | 炎の弾の尾 | 64 |
+| `BossBulletPop` | `BossBulletPopFlash`、`BossBulletPopDot` | 炎の弾が自機に当たった所 | 16 |
+
+- 弾かれたときの膜はエフェクトではなく、`EnemyManager`が球のモデルを加算で描く。
+- 作れなかったエフェクトはない。ただし見た目はゲームで見ていない。
+- 同じ粒子の名前を多くのエフェクトで使うので、ゲーム中にInspectorで変えた値は最初の1つにしか効かない(G4と同じ)。
+
+### 調整値(`DebugParameter`、C4bで足した・変えたもの)
+
+| 所 | 値(初期値) |
+| --- | --- |
+| `EnemyManager` Boss | `shellRiseStart`(0.3)、`shellRisePower`(1.0)、`shellRiseWidth`(1.0)、`deflectFilmTime`(0.15)、`deflectFilmScale`(1.2)、`deflectFilmColor`(1, 0.3, 0.08, 0.35)。`shellGrowStart`は消した |
+| `PlayerShotManager` Deflect | `deflectTime`(0.35)、`deflectDistance`(1.2)、`deflectSpinSpeed`(20)。`deflectShardScale`は消した |
+| `BossBulletPool` | `Screen/screenMargin`(60)、`Effect/ringHeight`(0.1) |
+| `BossLaserPool` | `Warn/warnColor`、`Warn/warnBackColor`、`Laser/fireWidthStart`(1.4)、`Laser/fireWidthEnd`(0.2)、`Effect/chargeHeight`(0.8)。`warnBlinkRate`と`warnBlinkMin`は消した |
+
+### 確かめること(C4b、人間)
+
+- 弾かれと膜で「効いていない」が分かるか。弾かれの時間・距離・回転の量。
+- 氷が下から積み上がって進み具合が分かるか。1発目で全身を包まないか。
+- 予告の満ちていく帯が読めるか。発射の太さの変わり方。
+- 複数のレーザーの扇(エディタで`laserCount`を増やす)。
+- エフェクトの見た目と重さ(数が多いときのフレーム)。
+- 中ボスの弾が画面の外で消えるか。自機の弾の消え方が前と同じか。
+- エディタで値を上げて難しくできるか。

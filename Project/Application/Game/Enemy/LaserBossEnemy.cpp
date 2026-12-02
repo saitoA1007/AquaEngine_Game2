@@ -2,7 +2,7 @@
 #include "LaserBossEnemy.h"
 
 void LaserBossEnemy::OnSpawn() {
-    attack_.Load(*definition_);
+    attack_.Load(*definition_, GetSerial());
     attack_.Reset();
 }
 

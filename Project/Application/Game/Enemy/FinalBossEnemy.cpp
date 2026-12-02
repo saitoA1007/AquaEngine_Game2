@@ -3,7 +3,7 @@
 
 void FinalBossEnemy::OnSpawn() {
     radialAttack_.Load(*definition_);
-    laserAttack_.Load(*definition_);
+    laserAttack_.Load(*definition_, GetSerial());
     radialAttack_.Reset();
     laserAttack_.Reset();
     isLaserTurn_ = false;

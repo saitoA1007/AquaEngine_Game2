@@ -1,0 +1,20 @@
+{
+    "Duration": 1.0,
+    "IsLoop": true,
+    "Tracks": [
+        {
+            "Duration": 1.0,
+            "EmitMode": "Continuous",
+            "MaxNum": 64,
+            "ModelName": "plane.obj",
+            "Name": "Track0",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "BossLaserFlameDot",
+            "StartTime": 0.0
+        }
+    ]
+}
