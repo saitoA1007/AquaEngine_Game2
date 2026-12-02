@@ -21,6 +21,7 @@
 #include "Application/Game/Enemy/EnemyDefinition.h"
 #include "Application/Game/Enemy/EnemyGrid.h"
 #include "Application/Game/Enemy/EnemyBulletPool.h"
+#include "Application/Game/Enemy/BossBarrierView.h"
 #include "Application/Game/Enemy/EnemyIO.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
 #ifdef USE_IMGUI
@@ -51,12 +52,13 @@ public:
     /// <param name="modelManager">モデル取得用。コンストラクタの間だけ使い、保持しない。</param>
     /// <param name="fieldRadius">グリッドの範囲を決めるフィールド半径</param>
     /// <param name="bulletTextureHandle">敵の弾と敵の光の板と中ボスの弾の光の板に使う丸い絵のテクスチャのハンドル</param>
-    /// <param name="whiteTextureHandle">中ボスの弾のモデルとレーザーの帯と炎の膜に使う白いテクスチャのハンドル</param>
+    /// <param name="whiteTextureHandle">中ボスの弾のモデルとレーザーの帯・芯と弾かれたときの盾に使う白いテクスチャのハンドル</param>
+    /// <param name="beamFlowTextureHandle">中ボスのビームの外側の円柱に流す模様のテクスチャのハンドル（bossBeamFlow.png）</param>
     /// <param name="glowPlateModel">敵の光の板に使うXZ平面のモデル。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="shatterEffect">砕けた位置を伝える先。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="camera">中ボスの弾が画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="effectsManager">中ボスの攻撃のエフェクトの作成元。エンジンが所有し、このオブジェクトより長く生存する。</param>
-    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, ShatterEffectManager* shatterEffect,
+    EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, uint32_t beamFlowTextureHandle, GameEngine::Model* glowPlateModel, ShatterEffectManager* shatterEffect,
         const GameEngine::Camera* camera, GameEngine::EffectsManager* effectsManager);
     ~EnemyManager() override = default;
 
@@ -124,15 +126,16 @@ public:
 
     /// <summary>
     /// 自機の弾が当たった処理。凍っている敵は割って撃破する（破片を飛ばし、撃破を通知する）。
-    /// 凍っていない敵は、中ボス以外は1発で凍らせる。中ボス（種類がBoss…）は、自機の弾（段数0）なら弾いて炎の膜を一瞬見せ、
+    /// 凍っていない敵は、中ボス以外は1発で凍らせる。中ボス（種類がBoss…）は、自機の弾（段数0）なら弾いて、当たった所に六角形の盾を一瞬光らせ、
     /// 分裂弾（段数1以上）なら凍りを1つ進めて白く光らせ、iceThresholdに届いたら凍らせる。敵一覧のbreakCountは参照しない（割れるのは1発）。
     /// </summary>
     /// <param name="target">当たった標的</param>
     /// <param name="chainId">発射元の自機の弾のID。撃破の通知に添える</param>
     /// <param name="generation">当たった弾の段数（自機の弾は0、分裂弾は1以上）</param>
+    /// <param name="shotPosition">当たった弾の位置（中ボスに弾かれたとき、盾を出す向きに使う）</param>
     /// <param name="position">当たった敵の中心。標的が無効なら変えない</param>
     /// <returns>当てた結果</returns>
-    ShotHitResult ApplyShotHit(const EnemyTarget& target, uint32_t chainId, uint32_t generation, Vector3& position);
+    ShotHitResult ApplyShotHit(const EnemyTarget& target, uint32_t chainId, uint32_t generation, const Vector3& shotPosition, Vector3& position);
 
     /// <summary>
     /// 中ボスを1体出す。出現位置は雑魚と同じ決め方。出ている中ボスの数は数えない（呼ぶ側が1体ずつ出す）。
@@ -150,12 +153,13 @@ public:
 
 private:
     /// <summary>
-    /// 凍っていない中ボスに弾が当たった処理。自機の弾は弾いて炎の膜を一瞬見せ、分裂弾は凍りを進めて白く光らせ、閾値に届いたら凍らせる。
+    /// 凍っていない中ボスに弾が当たった処理。自機の弾は弾いて当たった所に六角形の盾を一瞬光らせ、分裂弾は凍りを進めて白く光らせ、閾値に届いたら凍らせる。
     /// </summary>
     /// <param name="enemy">当たった中ボス（凍っていないこと）</param>
     /// <param name="generation">当たった弾の段数</param>
+    /// <param name="shotPosition">当たった弾の位置（盾を出す向きに使う）</param>
     /// <returns>当てた結果（弾かれた、凍りが進んだ、凍らせた）</returns>
-    ShotHitResult ApplyBossIceHit(Enemy* enemy, uint32_t generation);
+    ShotHitResult ApplyBossIceHit(Enemy* enemy, uint32_t generation, const Vector3& shotPosition);
 
     /// <summary>
     /// 中ボスが凍るまでに当てる分裂弾の数を求める（敵一覧のiceThresholdを切り上げ、1未満は1）。
@@ -175,12 +179,6 @@ private:
     void UpdateHitFlash(float deltaTime);
 
     /// <summary>
-    /// 自機の弾が弾かれた直後の炎の膜の残り時間を、ゲーム時間で減らす。
-    /// </summary>
-    /// <param name="deltaTime">ゲーム時間の経過（秒）</param>
-    void UpdateDeflectFilm(float deltaTime);
-
-    /// <summary>
     /// 凍る前で凍りの進み具合が0より大きい中ボスの、足元からせり上がる殻の高さの倍率を求める（凍ったときの殻の高さに対する倍率）。
     /// 1発目でshellRiseStart_、閾値に届いたとき（凍ったとき）に1になる。間の伸び方はshellRisePower_で決める。
     /// </summary>
@@ -192,18 +190,6 @@ private:
     /// </summary>
     /// <param name="enemy">中ボス</param>
     Matrix4x4 MakeRisingShellMatrix(const Enemy& enemy) const;
-
-    /// <summary>
-    /// 自機の弾が弾かれた直後の中ボスごとに、炎の膜の行列と色を並べる。
-    /// </summary>
-    /// <returns>並べた膜の数</returns>
-    uint32_t BuildDeflectFilmInstances();
-
-    /// <summary>
-    /// 炎の膜のインスタンス領域を、中ボスのプールの合計数だけ確保する。
-    /// </summary>
-    /// <param name="textureHandle">膜に貼る白いテクスチャ</param>
-    void CreateDeflectFilm(uint32_t textureHandle);
 
 private:
     /// <summary>
@@ -368,9 +354,6 @@ private:
     float shellRisePower_ = 1.0f;    // 殻の高さの伸び方（進み具合の割合の何乗か。1で等しく伸び、1より大きいと後半に大きく伸びる）
     float shellRiseWidth_ = 1.0f;    // せり上がる殻の横の大きさ（凍ったときの殻の横の大きさに対する倍率）
     float hitFlashTime_ = 0.08f;     // 中ボスに分裂弾が当たったときに白く光る時間（秒）
-    float deflectFilmTime_ = 0.15f;  // 自機の弾が弾かれたときに炎の膜を見せる時間（秒）
-    float deflectFilmScale_ = 1.2f;  // 炎の膜の半径（見た目の大きさに対する倍率。本体を包む大きさ）
-    Vector4 deflectFilmColor_ = { 1.0f, 0.3f, 0.08f, 0.35f }; // 炎の膜の色（敵と同じ朱色。加算で薄く重ね、アルファは時間とともに0へ）
 
     // 定数
     static constexpr float kGridCellSize = 2.0f;     // グリッドのセルの一辺
@@ -381,6 +364,8 @@ private:
     inline static const char* kShellModelName = "sphere.obj"; // 氷の殻に使うモデル名
     inline static const char* kBulletModelName = "planeXZ.obj"; // 敵の弾の板に使うXZ平面のモデル名
     inline static const char* kBossBulletModelName = "bossBullet.gltf"; // 中ボスの弾（火の玉+尾）のモデル名
+    inline static const char* kBarrierModelName = "bossBarrierHex.gltf"; // 中ボスに弾かれたときの六角形の盾の板のモデル名
+    inline static const char* kBeamModelName = "bossBeamCylinder.gltf"; // 中ボスのレーザーの円柱のモデル名
     inline static const Vector4 kHitFlashColor = { 1.0f, 1.0f, 1.0f, 1.0f }; // 中ボスに分裂弾が当たったときの本体の色（白）
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 光の板を加算で描くパス
     static constexpr float kGoldenAngle = 2.39996323f; // 枠の番号ごとに動きの角度をずらす量（黄金角。ラジアン）
@@ -404,8 +389,8 @@ private:
     std::unique_ptr<EnemyBulletPool> bulletPool_; // 敵の弾（敵へはEnemyContextのポインタで渡す）
     std::unique_ptr<BossBulletPool> bossBulletPool_; // 中ボスの弾（中ボスへはEnemyContextのポインタで渡す）
     std::unique_ptr<BossLaserPool> bossLaserPool_;   // 中ボスのレーザーと予告（中ボスへはEnemyContextのポインタで渡す）
+    std::unique_ptr<BossBarrierView> barrierView_;  // 自機の弾が中ボスに弾かれた所の六角形の盾
     std::vector<float> hitFlashTimers_; // 行ごとの白く光る残り時間（秒。pools_と同じ並び。中ボスの行だけが使う）
-    std::vector<float> deflectFilmTimers_; // 行ごとの炎の膜の残り時間（秒。pools_と同じ並び。中ボスの行だけが使う。中ボスはプール1体）
 
     // 描画
     GameEngine::WorldTransform drawTransform_; // 全個体で使い回す（行列は登録時に取り込まれる）
@@ -414,7 +399,6 @@ private:
     std::vector<GameEngine::RefBuffer> shellRefBuffers_;
     GameEngine::Model* glowPlateModel_ = nullptr;  // 光の板（シーンが所有する）
     GameEngine::WorldTransforms glowTransforms_;   // 光の板のインスタンス（全プールの合計数を確保）
-    GameEngine::WorldTransforms filmTransforms_;   // 炎の膜のインスタンス（中ボスのプールの合計数を確保）
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

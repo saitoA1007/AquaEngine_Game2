@@ -159,16 +159,16 @@
             "contactDamage": 1,
             "displayName": "Boss 4 (Laser)",
             "extras": {
-                "attackInterval": 2.799999952316284,
-                "chargeTime": 1.0,
-                "fireTime": 0.6000000238418579,
+                "attackInterval": 2.5,
+                "chargeTime": 2.0,
+                "fireTime": 0.5,
                 "keepDistance": 8.0,
                 "laserAngleDeg": 30.0,
                 "laserCount": 1.0,
-                "laserWidth": 0.800000011920929
+                "laserWidth": 2.5
             },
             "iceShardCount": 1,
-            "iceThreshold": 10.0,
+            "iceThreshold": 15.0,
             "id": "boss4",
             "kind": "BossLaser",
             "modelName": "enemyBoss.gltf",
@@ -188,12 +188,12 @@
             "contactDamage": 1,
             "displayName": "Boss 5 (Radial)",
             "extras": {
-                "bulletCount": 14.0,
-                "bulletSpeed": 5.5,
-                "fireInterval": 2.299999952316284
+                "bulletCount": 8.0,
+                "bulletSpeed": 7.0,
+                "fireInterval": 1.7000000476837158
             },
             "iceShardCount": 1,
-            "iceThreshold": 10.0,
+            "iceThreshold": 20.0,
             "id": "boss5",
             "kind": "BossRadial",
             "modelName": "enemyBoss.gltf",
@@ -213,16 +213,16 @@
             "contactDamage": 1,
             "displayName": "Boss 6 (Laser)",
             "extras": {
-                "attackInterval": 2.5999999046325684,
+                "attackInterval": 2.0,
                 "chargeTime": 1.0,
                 "fireTime": 0.6000000238418579,
                 "keepDistance": 8.0,
                 "laserAngleDeg": 30.0,
-                "laserCount": 1.0,
-                "laserWidth": 0.800000011920929
+                "laserCount": 3.0,
+                "laserWidth": 1.2999999523162842
             },
             "iceShardCount": 1,
-            "iceThreshold": 11.0,
+            "iceThreshold": 18.0,
             "id": "boss6",
             "kind": "BossLaser",
             "modelName": "enemyBoss.gltf",

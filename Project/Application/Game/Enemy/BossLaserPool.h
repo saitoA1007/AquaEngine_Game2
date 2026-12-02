@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 #include "Model.h"
+#include "Material.h"
 #include "RenderQueue.h"
 #include "WorldTransforms.h"
 #include "DebugParameter.h"
@@ -32,19 +33,22 @@ struct BossLaserBeam {
 /// 中ボスのレーザーと予告の、当たりと描画とエフェクト。中ボスが毎フレーム出したレーザーだけを、そのフレームに描く。
 /// 凍った・消えた中ボスはレーザーを出さないので、予告も発射もその場で消え、付けていたエフェクトは発生を止める。
 /// EnemyManagerが所有し、EnemyContextのポインタで中ボスへ渡す。
-/// 予告は、レーザーと同じ太さの薄い帯の上に、根元から先端へ時間とともに伸びて満ちていく帯を重ねる（予告の時間で満ちたら撃つ）。
-/// 発射は太く出て、細くなりながら消える（当たりの太さも見た目と同じ）。帯は加算の板。
-/// エフェクト: 予告の間は中ボスに炎が集まるチャージ、発射の間は帯に沿った火の粉と、根元と先端（フィールドの端）の炎。
+/// 予告は床の帯。レーザーと同じ太さの薄い帯の上に、根元から先端へ時間とともに伸びて満ちていく帯を重ねる（予告の時間で満ちたら撃つ）。帯は加算の板。
+/// 発射は円柱を重ねた立体。白く細い芯の円柱に、朱色の半透明の外側の円柱を重ね（どちらも加算）、外側の表面には根元から先端へ流れる模様を付ける。
+/// 高さは中ボスの体の中心あたり（beamHeight）。太く出て、細くなりながら消える（当たりの太さは外側の円柱の太さと同じ）。
+/// エフェクト: 予告の間は中ボスに炎が集まるチャージ、発射の間はビームに沿った火の粉と、根元と先端（フィールドの端）の炎（ビームの高さに出す）。
 /// </summary>
 class BossLaserPool {
 public:
     /// <summary>
-    /// レーザーの帯のインスタンス領域とエフェクトを作り、調整値を登録する。モデルがなければ例外を投げる。
+    /// レーザーの帯と円柱のインスタンス領域とエフェクトを作り、調整値を登録する。モデルがなければ例外を投げる。
     /// </summary>
-    /// <param name="plateModel">帯に使うXZ平面の板のモデル（planeXZ.obj）。管理クラスが所有する。</param>
-    /// <param name="whiteTextureHandle">帯に貼る白いテクスチャ（四角い帯にするため丸い絵は使わない）</param>
+    /// <param name="plateModel">予告の帯に使うXZ平面の板のモデル（planeXZ.obj）。管理クラスが所有する。</param>
+    /// <param name="beamModel">発射の芯と外側に使う円柱のモデル（bossBeamCylinder.gltf。長さ1で+Z、根元が原点、半径1）。管理クラスが所有する。</param>
+    /// <param name="whiteTextureHandle">予告の帯と芯に貼る白いテクスチャ（四角い帯にするため丸い絵は使わない）</param>
+    /// <param name="flowTextureHandle">外側の円柱に貼って流す模様のテクスチャ（bossBeamFlow.png）</param>
     /// <param name="effectsManager">エフェクトの作成元。エンジンが所有し、このオブジェクトより長く生存する。</param>
-    BossLaserPool(GameEngine::Model* plateModel, uint32_t whiteTextureHandle, GameEngine::EffectsManager* effectsManager);
+    BossLaserPool(GameEngine::Model* plateModel, GameEngine::Model* beamModel, uint32_t whiteTextureHandle, uint32_t flowTextureHandle, GameEngine::EffectsManager* effectsManager);
 
     /// <summary>
     /// 調整値に変更があれば反映する。
@@ -69,7 +73,7 @@ public:
 
     /// <summary>
     /// このフレームに出たレーザーにエフェクトを付け直し、出なくなったレーザーのエフェクトの発生を止め、エフェクトを進める。
-    /// 中ボスの更新（Submit）の後に呼ぶ。
+    /// 外側の円柱の模様もここで流す。中ボスの更新（Submit）の後に呼ぶ。
     /// </summary>
     /// <param name="deltaTime">経過時間（秒。ゲームの時間を渡す）</param>
     void UpdateEffects(float deltaTime);
@@ -140,6 +144,26 @@ private:
     static Matrix4x4 MakeBandMatrix(const BossLaserBeam& beam, float length, float width, float height);
 
     /// <summary>
+    /// 根元から向きへ伸びる円柱の行列を作る（円柱のモデルは長さ1で+Z、根元が原点、半径1）。
+    /// </summary>
+    /// <param name="beam">レーザー（根元と向きと長さを使う）</param>
+    /// <param name="radius">円柱の半径</param>
+    /// <param name="height">円柱の軸を置く高さ</param>
+    static Matrix4x4 MakeCylinderMatrix(const BossLaserBeam& beam, float radius, float height);
+
+    /// <summary>
+    /// このフレームに撃っているレーザーの芯と外側の円柱を並べる。予告の帯は並べない。
+    /// </summary>
+    /// <returns>並べた円柱の組の数（芯と外側で同じ数）</returns>
+    uint32_t BuildBeamInstances();
+
+    /// <summary>
+    /// このフレームに予告中のレーザーの帯を並べる。
+    /// </summary>
+    /// <returns>並べた帯の数</returns>
+    uint32_t BuildWarnInstances();
+
+    /// <summary>
     /// 予告中のレーザーに、中ボスのチャージを付ける（同じ中ボスの2本目以降は付けない）。
     /// </summary>
     void SyncChargeEffect(const BossLaserBeam& beam);
@@ -165,19 +189,22 @@ private:
     Vector4 warnBackColor_ = { 1.0f, 0.3f, 0.08f, 0.12f }; // 満ちる前の全長の薄い帯の色
 
     // 調整値（発射）
-    Vector4 laserColor_ = { 1.0f, 0.3f, 0.08f, 1.0f };   // 発射の帯の色
-    Vector4 coreColor_ = { 1.0f, 0.55f, 0.3f, 1.0f };    // 発射の芯の色
-    float coreWidthRatio_ = 0.4f;                         // 発射の芯の太さ（帯の太さに対する倍率）
-    float fireWidthStart_ = 1.4f;                         // 発射の始めの太さ（敵一覧の太さに対する倍率。当たりも同じ）
+    Vector4 laserColor_ = { 1.0f, 0.3f, 0.08f, 0.6f };   // 発射の外側の円柱の色（敵と同じ朱色。加算で半透明に重ねる。模様のアルファが掛かる）
+    Vector4 coreColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };     // 発射の芯の円柱の色（白）
+    float coreWidthRatio_ = 0.35f;                        // 発射の芯の太さ（外側の円柱の太さに対する倍率）
+    float fireWidthStart_ = 1.4f;                         // 発射の始めの太さ（敵一覧の太さに対する倍率。外側の円柱の直径。当たりも同じ）
     float fireWidthEnd_ = 0.2f;                           // 発射の終わりの太さ（同上）
-    float height_ = 0.3f;                                 // 帯を置く高さ（火の粉と根元・先端の炎もこの高さに出す）
+    float height_ = 0.3f;                                 // 予告の帯を置く高さ（床の少し上）
+    float beamHeight_ = 1.0f;                             // 発射の円柱の軸の高さ（中ボスの体の中心あたり。火の粉と根元・先端の炎もこの高さに出す）
+    float flowSpeed_ = 1.5f;                              // 外側の模様が根元から先端へ流れる速さ（1秒に模様を何枚分ずらすか。負なら逆向き）
+    float flowRepeat_ = 6.0f;                             // 外側の模様をビームの長さ方向に何回繰り返すか（全長で同じ回数。長いビームほど模様が伸びる）
 
     // 調整値（エフェクト）
     float chargeHeight_ = 0.8f;                           // チャージを出す高さ（中ボスの体の中ほど）
 
     // 定数
     static constexpr uint32_t kMaxBeams = 16;             // 1フレームに出せるレーザーの上限（中ボスは同時に少数）
-    static constexpr uint32_t kLayerCount = 2;            // 1本を描く板の数（予告は薄い帯と満ちる帯、発射は帯と芯）
+    static constexpr uint32_t kLayerCount = 2;            // 予告の1本を描く板の数（薄い帯と満ちる帯）
     static constexpr float kLayerLift = 0.01f;            // 2枚目を1枚目より浮かせる高さ（重なりのちらつき防止）
     static constexpr int32_t kDamage = 1;                 // 自機に当たったときのダメージ（固定）
     static constexpr uint32_t kChargeSlotCount = 4;       // チャージを同時に付けられる中ボスの数
@@ -193,6 +220,7 @@ private:
 
     // 参照（所有しない）
     GameEngine::Model* plateModel_ = nullptr;
+    GameEngine::Model* beamModel_ = nullptr;
 
     // 状態（フレームごとに作り直す）
     std::vector<BossLaserBeam> beams_;                   // このフレームに出たレーザー
@@ -204,8 +232,15 @@ private:
     std::vector<BeamEffectSlot> beamSlots_;              // 撃っているレーザーごと（kMaxBeams個）
     std::vector<ChargeEffectSlot> chargeSlots_;          // 予告中の中ボスごと（kChargeSlotCount個）
 
+    // 状態（模様の流れ）
+    float flowOffset_ = 0.0f;                            // 外側の模様をずらした量（模様1枚分を1として0〜1で回す）
+
     // 描画
-    GameEngine::WorldTransforms transforms_;
+    GameEngine::WorldTransforms transforms_;             // 予告の帯（1本に2枚）
+    GameEngine::WorldTransforms coreTransforms_;         // 発射の芯の円柱（1本に1つ）
+    GameEngine::WorldTransforms outerTransforms_;        // 発射の外側の円柱（1本に1つ）
+    GameEngine::Material coreMaterial_;                  // 芯の材質（白・光を使わない。色はインスタンスごとに持つ）
+    GameEngine::Material outerMaterial_;                 // 外側の材質（同上。UVの行列を毎フレーム変えて模様を流す）
 
     // エフェクト（シーンの開始時に作って使い回す）
     std::unique_ptr<EffectPool> chargeEffects_;

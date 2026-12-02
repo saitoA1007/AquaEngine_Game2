@@ -5,9 +5,10 @@
 #include <stdexcept>
 using namespace GameEngine;
 
-BossLaserPool::BossLaserPool(Model* plateModel, uint32_t whiteTextureHandle, EffectsManager* effectsManager) : plateModel_(plateModel) {
-    if (plateModel_ == nullptr) {
-        throw std::runtime_error("BossLaserPool: plate model is missing");
+BossLaserPool::BossLaserPool(Model* plateModel, Model* beamModel, uint32_t whiteTextureHandle, uint32_t flowTextureHandle, EffectsManager* effectsManager)
+    : plateModel_(plateModel), beamModel_(beamModel) {
+    if (plateModel_ == nullptr || beamModel_ == nullptr) {
+        throw std::runtime_error("BossLaserPool: plate or beam model is missing");
     }
 
     // 上限の本数を事前に確保し、毎フレーム確保しない
@@ -15,12 +16,26 @@ BossLaserPool::BossLaserPool(Model* plateModel, uint32_t whiteTextureHandle, Eff
     beamSlots_.resize(kMaxBeams);
     chargeSlots_.resize(kChargeSlotCount);
 
-    // 1本に2枚の帯を使う。四角い帯にするため白いテクスチャを、ここで1度だけ入れておく
+    // 予告は1本に2枚の帯を使う。四角い帯にするため白いテクスチャを、ここで1度だけ入れておく
     Transform identity = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
     transforms_.Initialize(kMaxBeams * kLayerCount, identity);
     for (WorldTransforms::TransformData& data : transforms_.transformDatas_) {
         data.textureHandle = whiteTextureHandle;
     }
+
+    // 発射は1本に芯と外側の円柱を1つずつ。芯は白一色、外側は流れる模様の絵を貼る
+    coreTransforms_.Initialize(kMaxBeams, identity);
+    for (WorldTransforms::TransformData& data : coreTransforms_.transformDatas_) {
+        data.textureHandle = whiteTextureHandle;
+    }
+    outerTransforms_.Initialize(kMaxBeams, identity);
+    for (WorldTransforms::TransformData& data : outerTransforms_.transformDatas_) {
+        data.textureHandle = flowTextureHandle;
+    }
+
+    // 色はインスタンスごとに持つので、材質は白・光を使わない。外側だけUVの行列を毎フレーム変える
+    coreMaterial_.Initialize({ 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f }, 1.0f, false);
+    outerMaterial_.Initialize({ 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f }, 1.0f, false);
 
     // エフェクトはゲームの途中で作らないよう、ここでまとめて作る（アセットがなければ何も出さない）
     chargeEffects_ = std::make_unique<EffectPool>(effectsManager, kChargeEffectName, kChargeCount);
@@ -49,6 +64,9 @@ void BossLaserPool::RegisterDebugParameters() {
     debugParam_->Register("height", height_, 3, kLaserGroup);
     debugParam_->Register("fireWidthStart", fireWidthStart_, 4, kLaserGroup);
     debugParam_->Register("fireWidthEnd", fireWidthEnd_, 5, kLaserGroup);
+    debugParam_->Register("beamHeight", beamHeight_, 6, kLaserGroup);
+    debugParam_->Register("flowSpeed", flowSpeed_, 7, kLaserGroup);
+    debugParam_->Register("flowRepeat", flowRepeat_, 8, kLaserGroup);
 
     // エフェクト
     debugParam_->Register("chargeHeight", chargeHeight_, 0, kEffectGroup);
@@ -128,6 +146,15 @@ Matrix4x4 BossLaserPool::MakeBandMatrix(const BossLaserBeam& beam, float length,
     return Matrix4x4::MakeScaleMatrix(scale) * Matrix4x4::MakeRotateYMatrix(yaw) * Matrix4x4::MakeTranslateMatrix(center);
 }
 
+Matrix4x4 BossLaserPool::MakeCylinderMatrix(const BossLaserBeam& beam, float radius, float height) {
+    // 円柱のモデルは長さ1で+Z、根元が原点、半径1。XYを半径、Zを長さに広げ、向きへ回して、根元をレーザーの根元へ置く
+    float safeRadius = (std::max)(radius, 0.001f);
+    Vector3 scale = { safeRadius, safeRadius, (std::max)(beam.length, 0.001f) };
+    float yaw = std::atan2(beam.direction.x, beam.direction.z);
+    Vector3 root = { beam.origin.x, height, beam.origin.z };
+    return Matrix4x4::MakeScaleMatrix(scale) * Matrix4x4::MakeRotateYMatrix(yaw) * Matrix4x4::MakeTranslateMatrix(root);
+}
+
 void BossLaserPool::StopEffect(EffectObject*& effect) {
     if (effect == nullptr) {
         return;
@@ -182,7 +209,7 @@ void BossLaserPool::SyncBeamEffect(const BossLaserBeam& beam) {
         if (target == nullptr) {
             return;
         }
-        Vector3 root = { beam.origin.x, height_, beam.origin.z };
+        Vector3 root = { beam.origin.x, beamHeight_, beam.origin.z };
         target->isUsed = true;
         target->ownerSerial = beam.ownerSerial;
         target->index = beam.index;
@@ -193,9 +220,9 @@ void BossLaserPool::SyncBeamEffect(const BossLaserBeam& beam) {
     }
     target->isSeen = true;
 
-    // 根元と先端（フィールドの端）の炎の位置を合わせる
-    Vector3 root = { beam.origin.x, height_, beam.origin.z };
-    Vector3 tip = { beam.origin.x + beam.direction.x * beam.length, height_, beam.origin.z + beam.direction.z * beam.length };
+    // 根元と先端（フィールドの端）の炎の位置を、円柱の軸の高さで合わせる
+    Vector3 root = { beam.origin.x, beamHeight_, beam.origin.z };
+    Vector3 tip = { beam.origin.x + beam.direction.x * beam.length, beamHeight_, beam.origin.z + beam.direction.z * beam.length };
     if (target->rootFlame != nullptr) {
         target->rootFlame->SetPosition(root);
     }
@@ -203,11 +230,11 @@ void BossLaserPool::SyncBeamEffect(const BossLaserBeam& beam) {
         target->tipFlame->SetPosition(tip);
     }
 
-    // 火の粉は、出す点を毎フレーム帯の上で動かして、帯の全長に散らす
+    // 火の粉は、出す点を毎フレームビームの軸の上で動かして、全長に散らす
     target->emberPoint = std::fmod(target->emberPoint + kEmberPointStep, 1.0f);
     if (target->embers != nullptr) {
         float along = beam.length * target->emberPoint;
-        target->embers->SetPosition({ beam.origin.x + beam.direction.x * along, height_, beam.origin.z + beam.direction.z * along });
+        target->embers->SetPosition({ beam.origin.x + beam.direction.x * along, beamHeight_, beam.origin.z + beam.direction.z * along });
     }
 }
 
@@ -252,35 +279,68 @@ void BossLaserPool::UpdateEffects(float deltaTime) {
     chargeEffects_->Update(deltaTime);
     emberEffects_->Update(deltaTime);
     flameEffects_->Update(deltaTime);
+
+    // 外側の模様をゲームの時間で流す。模様は1枚分で繰り返すので、ずらす量は0〜1で回す
+    flowOffset_ = std::fmod(flowOffset_ + flowSpeed_ * deltaTime, 1.0f);
+    if (flowOffset_ < 0.0f) {
+        flowOffset_ += 1.0f;
+    }
 }
 
-void BossLaserPool::Draw(RenderQueue* renderQueue) {
+uint32_t BossLaserPool::BuildWarnInstances() {
     uint32_t count = 0;
     for (const BossLaserBeam& beam : beams_) {
-        WorldTransforms::TransformData& lower = transforms_.transformDatas_[count];
-        WorldTransforms::TransformData& upper = transforms_.transformDatas_[count + 1];
-        count += kLayerCount;
-
-        // 予告は、全長の薄い帯の上に、根元から満ちていく帯を重ねる（太さはレーザーと同じ）
-        if (!beam.isFiring) {
-            lower.worldMatrix = MakeBandMatrix(beam, beam.length, beam.width, height_);
-            lower.color = warnBackColor_;
-            upper.worldMatrix = MakeBandMatrix(beam, beam.length * CalculateWarnFill(beam), beam.width, height_ + kLayerLift);
-            upper.color = warnColor_;
+        if (beam.isFiring) {
             continue;
         }
 
-        // 発射は帯に細い芯を少し浮かせて重ね、時間とともに細くする
-        float width = beam.width * CalculateFireWidthScale(beam);
-        lower.worldMatrix = MakeBandMatrix(beam, beam.length, width, height_);
-        lower.color = laserColor_;
-        upper.worldMatrix = MakeBandMatrix(beam, beam.length, width * coreWidthRatio_, height_ + kLayerLift);
-        upper.color = coreColor_;
+        // 全長の薄い帯の上に、根元から満ちていく帯を重ねる（太さはレーザーと同じ）
+        WorldTransforms::TransformData& lower = transforms_.transformDatas_[count];
+        WorldTransforms::TransformData& upper = transforms_.transformDatas_[count + 1];
+        count += kLayerCount;
+        lower.worldMatrix = MakeBandMatrix(beam, beam.length, beam.width, height_);
+        lower.color = warnBackColor_;
+        upper.worldMatrix = MakeBandMatrix(beam, beam.length * CalculateWarnFill(beam), beam.width, height_ + kLayerLift);
+        upper.color = warnColor_;
+    }
+    return count;
+}
+
+uint32_t BossLaserPool::BuildBeamInstances() {
+    uint32_t count = 0;
+    for (const BossLaserBeam& beam : beams_) {
+        if (!beam.isFiring) {
+            continue;
+        }
+
+        // 外側の直径は当たりの太さと同じ（太く出て細くなる）。芯はその内側に細く通す
+        float outerRadius = beam.width * CalculateFireWidthScale(beam) * 0.5f;
+        WorldTransforms::TransformData& outer = outerTransforms_.transformDatas_[count];
+        WorldTransforms::TransformData& core = coreTransforms_.transformDatas_[count];
+        outer.worldMatrix = MakeCylinderMatrix(beam, outerRadius, beamHeight_);
+        outer.color = laserColor_;
+        core.worldMatrix = MakeCylinderMatrix(beam, outerRadius * coreWidthRatio_, beamHeight_);
+        core.color = coreColor_;
+        ++count;
+    }
+    return count;
+}
+
+void BossLaserPool::Draw(RenderQueue* renderQueue) {
+    // 予告の帯があれば登録する
+    uint32_t warnCount = BuildWarnInstances();
+    if (warnCount > 0) {
+        renderQueue->SubmitInstancing(plateModel_, warnCount, transforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
     }
 
-    // 出ているレーザーがあれば登録する
-    if (count > 0) {
-        renderQueue->SubmitInstancing(plateModel_, count, transforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
+    // 撃っているレーザーがあれば、外側（模様を流す）と芯の円柱を加算で重ねて登録する
+    uint32_t beamCount = BuildBeamInstances();
+    if (beamCount > 0) {
+        // 円柱のVは根元0→先端1。長さ方向にflowRepeat回繰り返し、ずらす量を引いて模様を根元から先端へ流す
+        Matrix4x4 uvMatrix = Matrix4x4::MakeScaleMatrix({ 1.0f, flowRepeat_, 1.0f }) * Matrix4x4::MakeTranslateMatrix({ 0.0f, -flowOffset_, 0.0f });
+        outerMaterial_.SetUVMatrix(uvMatrix);
+        renderQueue->SubmitInstancing(beamModel_, beamCount, outerTransforms_, 0.0f, BlendMode::kBlendModeAdd, &outerMaterial_.GetMaterialBuffer(), kAddPassName);
+        renderQueue->SubmitInstancing(beamModel_, beamCount, coreTransforms_, 0.0f, BlendMode::kBlendModeAdd, &coreMaterial_.GetMaterialBuffer(), kAddPassName);
     }
 
     // エフェクトは発生を止めた後も粒が残るので、レーザーの有無にかかわらず描く

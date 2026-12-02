@@ -208,6 +208,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Enemy\ShooterEnemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\BossBulletPool.cpp" />
     <ClCompile Include="Application\Game\Enemy\BossLaserPool.cpp" />
+    <ClCompile Include="Application\Game\Enemy\BossBarrierView.cpp" />
     <ClCompile Include="Application\Game\Enemy\BossAttacks.cpp" />
     <ClCompile Include="Application\Game\Enemy\RadialBossEnemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\LaserBossEnemy.cpp" />
@@ -661,6 +662,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Enemy\ShooterEnemy.h" />
     <ClInclude Include="Application\Game\Enemy\BossBulletPool.h" />
     <ClInclude Include="Application\Game\Enemy\BossLaserPool.h" />
+    <ClInclude Include="Application\Game\Enemy\BossBarrierView.h" />
     <ClInclude Include="Application\Game\Enemy\BossAttacks.h" />
     <ClInclude Include="Application\Game\Enemy\RadialBossEnemy.h" />
     <ClInclude Include="Application\Game\Enemy\LaserBossEnemy.h" />

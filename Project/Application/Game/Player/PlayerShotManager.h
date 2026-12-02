@@ -12,16 +12,14 @@
 #include "Vector3.h"
 #include "Vector4.h"
 #include "Camera.h"
-#include "EffectsManager.h"
 #include "Application/Game/Enemy/EnemyManager.h"
-#include "Application/Game/Effect/EffectPool.h"
 
 /// <summary>
 /// 自機の弾。事前に確保した弾を使い回し、移動・消滅・敵との当たり・分裂・描画を行う。
 /// 凍っていない敵に当たると凍らせ、凍った敵に当たると割る。割った敵の中心からは、弾の向きを中心にした扇形の分裂弾が出る。
 /// 分裂弾も同じ規則で凍らせ、割り、分裂する。分裂弾の数は分裂の段ごとに増え（調整値で2倍の2、4、8…か、+1の2、3、4…を選ぶ）、上限で止まる。扇の全体の角度にも上限がある。自機の弾1発ごとに連鎖のIDを採番し、分裂弾は受け継ぐ。
 /// 凍っていない中ボスに自機の弾（段数0）が当たると、弾は消えずに跳ね返り、当たった向きと反対へ短く飛んで回りながら縮んで消える。
-/// 跳ね返った弾は当たりを調べない。当たった所には火花のエフェクトを出す。分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
+/// 跳ね返った弾は当たりを調べない。当たった所の六角形の盾はEnemyManagerが出す（弾の位置を渡す）。分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
 /// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない（中ボスの弾と同じScreenUtilityの判定を使う）。
 /// 分裂弾（段数1以上）は自機の弾と見分けられるよう、白く光り、後ろに光の筋を引き、出た瞬間に大きく光る（調整値のサブグループSplit）。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
@@ -40,17 +38,16 @@ public:
     /// <param name="glowTextureHandle">光のにじみの丸い絵のテクスチャ（circle.png）</param>
     /// <param name="enemyManager">当たりを調べる先。GameObjectManagerが所有し、シーン終了まで有効。</param>
     /// <param name="camera">画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
-    /// <param name="effectsManager">弾が中ボスに弾かれたときの火花のエフェクトの作成元。エンジンが所有し、このオブジェクトより長く生存する。</param>
-    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera, GameEngine::EffectsManager* effectsManager);
+    PlayerShotManager(GameEngine::Model* icicleModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const GameEngine::Camera* camera);
     ~PlayerShotManager() override = default;
 
     /// <summary>
-    /// 調整値の反映と、火花のエフェクトをゲームの時間で進める。弾の更新はUpdateShotsで行う。
+    /// 調整値の反映。弾の更新はUpdateShotsで行う。
     /// </summary>
     void Update() override;
 
     /// <summary>
-    /// 飛んでいる弾を、つららのモデルと、その下に敷く加算の光の板で描画キューへ登録する。火花のエフェクトも登録する。
+    /// 飛んでいる弾を、つららのモデルと、その下に敷く加算の光の板で描画キューへ登録する。
     /// </summary>
     void Draw() override;
 
@@ -264,8 +261,6 @@ private:
     static constexpr uint32_t kMaxShots = 512;      // 事前に確保する弾の数（満杯なら撃たない・分裂しない）
     static constexpr float kIcicleHalfHeight = 0.065f; // 倍率1のつららの高さの半分（モデルのyの範囲は-0.065〜+0.065）
     static constexpr float kGlowGap = 0.01f;        // 板をつららの下面からさらに下げる高さ（重なりのちらつき防止）
-    static constexpr uint32_t kSparkCount = 16;     // 事前に作る火花のエフェクトの数（同時に出せる上限）
-    inline static const char* kSparkEffectName = "BossDeflectSpark"; // 中ボスに弾かれたときの火花
     inline static const char* kDebugName = "PlayerShot";
     inline static const char* kAddPassName = "WBOITAccumulatePass"; // 加算の板を描くパス（敵の弾と同じ）
 
@@ -288,9 +283,6 @@ private:
     GameEngine::Material material_;                 // 全弾共通の白い材質（色はインスタンスごとに持つ）
     GameEngine::WorldTransforms transforms_;        // つららのインスタンス
     GameEngine::WorldTransforms glowTransforms_;    // 光の板のインスタンス
-
-    // エフェクト（シーンの開始時に作って使い回す）
-    std::unique_ptr<EffectPool> sparkEffects_;      // 中ボスに弾かれたときの火花
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

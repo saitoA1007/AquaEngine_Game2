@@ -143,6 +143,10 @@ void GameScene::LoadAssets() {
 	// 敵の弾の丸い絵を取得する（Resources/Textures。縁がぼけた白い円）
 	enemyBulletTextureHandle_ = textureManager_->GetHandleByName("circle.png");
 
+	// 中ボスのビームの外側に流す模様を取得する（Resources/Textures/Boss。白地にアルファで筋を描いた絵）
+	bossBeamFlowTextureHandle_ = textureManager_->GetHandleByName("bossBeamFlow.png");
+	assert(bossBeamFlowTextureHandle_ != 0);
+
 	// 操作方法のパネルの画像を取得する
 	LoadControlGuideTextures();
 
@@ -243,12 +247,12 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	splitFlashEffect_ = gameObjectManager_->AddObject<SplitFlashEffect>(effectsManager_);
 
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う。中ボスの弾のモデルとレーザーの帯は白いテクスチャを使う。
-	// 中ボスの弾が画面の外かはゲームのカメラで調べ、中ボスの攻撃のエフェクトはエンジンのEffectのアセットから作る（アセットがなければ何も出さない）
-	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, whiteTextureHandle_, planeXZModel_, shatterEffect_,
+	// 中ボスの弾が画面の外かはゲームのカメラで調べ、中ボスの攻撃のエフェクトはエンジンのEffectのアセットから作る（アセットがなければ何も出さない）。中ボスのビームの外側には流れる模様を貼る
+	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, whiteTextureHandle_, bossBeamFlowTextureHandle_, planeXZModel_, shatterEffect_,
 		gameCamera_->GetCamera(), effectsManager_);
 
-	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる。中ボスに弾かれたときは跳ね返って火花を出す
-	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera(), effectsManager_);
+	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる。中ボスに弾かれたときは跳ね返る（当たった所の六角形の盾は敵が出す）
+	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera());
 	player_->SetShotCallback([this](const Vector3& position, const Vector2& direction) { playerShotManager_->Fire(position, direction); });
 
 	// フェーズと中ボス（敵一覧を読んだ後に作る）。フェーズの出現ルールの変更を敵へ渡し、中ボスを出す・消す

@@ -94,6 +94,7 @@ private: // アセット
 	uint32_t whiteTextureHandle_ = 0;
 	uint32_t comboBurstTextureHandle_ = 0; // HIT表示の氷の破裂の画像
 	uint32_t enemyBulletTextureHandle_ = 0; // 敵の弾の丸い絵
+	uint32_t bossBeamFlowTextureHandle_ = 0; // 中ボスのビームの外側に流す模様（Resources/Textures/Boss）
 	ControlGuideTextures controlGuideTextures_; // 操作方法のパネルの画像（Resources/Textures/UI/ControlGuide）
 
 	// HPアイコン（3D）のモデル。枠・核・欠片

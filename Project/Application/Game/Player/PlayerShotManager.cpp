@@ -9,14 +9,11 @@
 #include <stdexcept>
 using namespace GameEngine;
 
-PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera, EffectsManager* effectsManager)
+PlayerShotManager::PlayerShotManager(Model* icicleModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle, EnemyManager* enemyManager, const Camera* camera)
     : model_(icicleModel), glowPlateModel_(glowPlateModel), enemyManager_(enemyManager), camera_(camera) {
     if (model_ == nullptr || glowPlateModel_ == nullptr || enemyManager_ == nullptr || camera_ == nullptr) {
         throw std::runtime_error("PlayerShotManager: model, enemy manager or camera is null");
     }
-
-    // 弾かれたときの火花は、ゲームの途中で作らないよう、ここでまとめて作る（アセットがなければ何も出さない）
-    sparkEffects_ = std::make_unique<EffectPool>(effectsManager, kSparkEffectName, kSparkCount);
 
     // 弾は上限まで事前に確保し、撃つたびに確保しない
     shots_.resize(kMaxShots);
@@ -90,9 +87,6 @@ void PlayerShotManager::RegisterDebugParameters() {
 
 void PlayerShotManager::Update() {
     debugParam_->ApplyIfDirty();
-
-    // 火花はゲームの時間で進める（ゲームオーバー中は止まる）
-    sparkEffects_->Update(FpsCounter::GetGameDeltaTime());
 }
 
 PlayerShotManager::Shot* PlayerShotManager::AcquireShot() {
@@ -209,9 +203,6 @@ void PlayerShotManager::MoveDeflectedShot(Shot& shot, float deltaTime) const {
 }
 
 void PlayerShotManager::Deflect(Shot& shot) {
-    // 当たった所に火花を出す
-    sparkEffects_->Play({ shot.position.x, kShotHeight, shot.position.z });
-
     // 当たった向きと反対へ向け、跳ね返りの状態にする（時間が0以下なら跳ね返らずに消す）
     if (deflectTime_ <= 0.0f) {
         shot.isActive = false;
@@ -266,12 +257,13 @@ void PlayerShotManager::HitEnemy(Shot& shot) {
     }
 
     Vector3 enemyPosition;
-    ShotHitResult result = enemyManager_->ApplyShotHit(*nearest, shot.chainId, shot.generation, enemyPosition);
+    // 弾の位置も渡す（中ボスに弾かれたとき、当たった所に六角形の盾を出すのに使う）
+    ShotHitResult result = enemyManager_->ApplyShotHit(*nearest, shot.chainId, shot.generation, shot.position, enemyPosition);
     if (result == ShotHitResult::kNone) {
         return;
     }
 
-    // 中ボスに弾かれた弾は消さずに跳ね返らせ、火花を出す。分裂も命中の通知（振動）もしない
+    // 中ボスに弾かれた弾は消さずに跳ね返らせる。分裂も命中の通知（振動）もしない
     if (result == ShotHitResult::kDeflected) {
         Deflect(shot);
         return;
@@ -418,9 +410,6 @@ uint32_t PlayerShotManager::BuildGlowInstances() {
 }
 
 void PlayerShotManager::Draw() {
-    // 火花は弾が消えた後も残るので、弾の有無にかかわらず描く
-    sparkEffects_->Draw();
-
     uint32_t icicleCount = BuildIcicleInstances();
 
     // 飛んでいる弾がなければ登録しない

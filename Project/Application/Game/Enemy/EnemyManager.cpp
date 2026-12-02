@@ -60,7 +60,7 @@ namespace {
     }
 }
 
-EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect,
+EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, uint32_t beamFlowTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect,
     const Camera* camera, EffectsManager* effectsManager)
     : shatterEffect_(shatterEffect), glowPlateModel_(glowPlateModel) {
     // 光の板がなければ描けないので例外にする
@@ -81,7 +81,13 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32
     CreatePools(modelManager);
     CreateShell(modelManager);
     CreateGlow(bulletTextureHandle);
-    CreateDeflectFilm(whiteTextureHandle);
+
+    // 自機の弾が中ボスに弾かれたときの六角形の盾。モデルが見つからなければ例外にする
+    Model* barrierModel = modelManager->GetNameByModel(kBarrierModelName);
+    if (barrierModel == nullptr) {
+        throw std::runtime_error(std::string("boss barrier model not found: ") + kBarrierModelName);
+    }
+    barrierView_ = std::make_unique<BossBarrierView>(barrierModel, whiteTextureHandle);
 
     // 重みは全種類0から始める。SetSpawnRuleでルールが渡されるまで出現しない
     spawnWeights_.assign(pools_.size(), 0.0f);
@@ -101,12 +107,16 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32
     }
     bossBulletPool_ = std::make_unique<BossBulletPool>(bossBulletModel, whiteTextureHandle, bulletPlateModel, bulletTextureHandle, camera, effectsManager);
 
-    // 中ボスのレーザーと予告（敵の弾と同じ板に、四角い帯にするため白いテクスチャを貼る）
-    bossLaserPool_ = std::make_unique<BossLaserPool>(bulletPlateModel, whiteTextureHandle, effectsManager);
+    // 中ボスのレーザーと予告。予告は敵の弾と同じ板に、四角い帯にするため白いテクスチャを貼る。
+    // 発射は円柱を重ねた立体（芯は白いテクスチャ、外側は流れる模様）。円柱のモデルが見つからなければ例外にする
+    Model* beamModel = modelManager->GetNameByModel(kBeamModelName);
+    if (beamModel == nullptr) {
+        throw std::runtime_error(std::string("boss beam model not found: ") + kBeamModelName);
+    }
+    bossLaserPool_ = std::make_unique<BossLaserPool>(bulletPlateModel, beamModel, whiteTextureHandle, beamFlowTextureHandle, effectsManager);
 
-    // 白く光る残り時間と炎の膜の残り時間は、全ての行で0から始める
+    // 白く光る残り時間は、全ての行で0から始める
     hitFlashTimers_.assign(pools_.size(), 0.0f);
-    deflectFilmTimers_.assign(pools_.size(), 0.0f);
 
     drawTransform_.Initialize({ {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} });
     iceMaterial_.GetMaterialData()->color = shellColor_;
@@ -146,14 +156,11 @@ void EnemyManager::RegisterDebugParameters() {
     debugParam_->Register("glowScale", glowScale_, 1, kGlowGroup);
     debugParam_->Register("glowHeight", glowHeight_, 2, kGlowGroup);
 
-    // 中ボスの凍りの見せ方と、弾かれたときの炎の膜（保存済みのJSONにキーがなければ、ここの初期値が使われる）
+    // 中ボスの凍りの見せ方（保存済みのJSONにキーがなければ、ここの初期値が使われる。弾かれたときの盾の値はBossBarrierViewが持つ）
     debugParam_->Register("shellRiseStart", shellRiseStart_, 0, kBossGroup);
     debugParam_->Register("shellRisePower", shellRisePower_, 1, kBossGroup);
     debugParam_->Register("shellRiseWidth", shellRiseWidth_, 2, kBossGroup);
     debugParam_->Register("hitFlashTime", hitFlashTime_, 3, kBossGroup);
-    debugParam_->Register("deflectFilmTime", deflectFilmTime_, 4, kBossGroup);
-    debugParam_->Register("deflectFilmScale", deflectFilmScale_, 5, kBossGroup);
-    debugParam_->Register("deflectFilmColor", deflectFilmColor_, 6, kBossGroup);
 
     // 本体の動き（行ごと）
     RegisterMotionParameters();
@@ -280,26 +287,6 @@ void EnemyManager::CreateGlow(uint32_t textureHandle) {
     }
 }
 
-void EnemyManager::CreateDeflectFilm(uint32_t textureHandle) {
-    // 中ボスが同時に出ても足りるよう、中ボスのプールの合計数だけ確保する
-    size_t total = 0;
-    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
-        if (EnemyDefinitionIO::IsBossKind(definitions_[poolIndex].kind)) {
-            total += pools_[poolIndex].enemies.size();
-        }
-    }
-
-    // 中ボスの行がない一覧でも領域を作れるよう、少なくとも1つは確保する
-    total = (std::max)(total, static_cast<size_t>(1));
-
-    // 色だけの膜にするため白いテクスチャを、ここで1度だけ入れておく
-    Transform identity = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
-    filmTransforms_.Initialize(static_cast<uint32_t>(total), identity);
-    for (WorldTransforms::TransformData& data : filmTransforms_.transformDatas_) {
-        data.textureHandle = textureHandle;
-    }
-}
-
 void EnemyManager::Update() {
     // 調整値の反映だけを行う。敵の更新はUpdateEnemiesで行う
     if (debugParam_->ApplyIfDirty()) {
@@ -308,6 +295,7 @@ void EnemyManager::Update() {
     bulletPool_->ApplyDebugParameters();
     bossBulletPool_->ApplyDebugParameters();
     bossLaserPool_->ApplyDebugParameters();
+    barrierView_->ApplyDebugParameters();
 }
 
 void EnemyManager::DebugUpdate() {
@@ -344,7 +332,7 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     // 凍結はこのフレームの行動の後の状態で見る（凍っている間は動きを進めない）
     UpdateMotions(deltaTime);
     UpdateHitFlash(deltaTime);
-    UpdateDeflectFilm(deltaTime);
+    barrierView_->Update(deltaTime);
 
     if (enableEnemyWall_) {
         ResolveWalls(input, deltaTime);
@@ -600,7 +588,7 @@ bool EnemyManager::GetTargetPosition(const EnemyTarget& target, Vector3& positio
     return true;
 }
 
-ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t chainId, uint32_t generation, Vector3& position) {
+ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t chainId, uint32_t generation, const Vector3& shotPosition, Vector3& position) {
     if (!GetTargetPosition(target, position)) {
         return ShotHitResult::kNone;
     }
@@ -613,7 +601,7 @@ ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t cha
 
     // 凍っていない中ボスは、分裂弾でだけ凍りが進む
     if (EnemyDefinitionIO::IsBossKind(target.enemy->GetDefinition()->kind)) {
-        return ApplyBossIceHit(target.enemy, generation);
+        return ApplyBossIceHit(target.enemy, generation, shotPosition);
     }
 
     // 中ボス以外は1発で凍る
@@ -621,10 +609,10 @@ ShotHitResult EnemyManager::ApplyShotHit(const EnemyTarget& target, uint32_t cha
     return ShotHitResult::kFrozen;
 }
 
-ShotHitResult EnemyManager::ApplyBossIceHit(Enemy* enemy, uint32_t generation) {
-    // 自機の弾（段数0）は弾かれる。中ボスを包む炎の膜を一瞬見せて、効いていないことを伝える
+ShotHitResult EnemyManager::ApplyBossIceHit(Enemy* enemy, uint32_t generation, const Vector3& shotPosition) {
+    // 自機の弾（段数0）は弾かれる。当たった所に六角形の盾を光らせて、防がれた（効いていない）ことを伝える。本体は光らせない
     if (generation == 0) {
-        deflectFilmTimers_[GetPoolIndex(*enemy)] = deflectFilmTime_;
+        barrierView_->Play(*enemy, shotPosition);
         return ShotHitResult::kDeflected;
     }
 
@@ -662,12 +650,6 @@ void EnemyManager::UpdateHitFlash(float deltaTime) {
         for (Material& material : pools_[poolIndex].visual->materials) {
             material.GetMaterialData()->color = color;
         }
-    }
-}
-
-void EnemyManager::UpdateDeflectFilm(float deltaTime) {
-    for (float& timer : deflectFilmTimers_) {
-        timer = (std::max)(timer - deltaTime, 0.0f);
     }
 }
 
@@ -717,7 +699,6 @@ bool EnemyManager::SpawnBoss(const std::string& id, const Vector3& playerPositio
         Vector3 position = DecideSpawnPosition(playerPosition, limit);
         enemy->Spawn(&def, position, ++spawnCounter_);
         hitFlashTimers_[poolIndex] = 0.0f;
-        deflectFilmTimers_[poolIndex] = 0.0f;
         return true;
     }
     return false;
@@ -736,7 +717,6 @@ void EnemyManager::RemoveBosses() {
             }
         }
         hitFlashTimers_[poolIndex] = 0.0f;
-        deflectFilmTimers_[poolIndex] = 0.0f;
     }
 }
 
@@ -928,11 +908,8 @@ void EnemyManager::Draw() {
         renderQueue_->SubmitInstancing(glowPlateModel_, glowCount, glowTransforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
     }
 
-    // 自機の弾が弾かれた中ボスを包む炎の膜を、加算で薄く重ねる
-    uint32_t filmCount = BuildDeflectFilmInstances();
-    if (filmCount > 0) {
-        renderQueue_->SubmitInstancing(shellModel_, filmCount, filmTransforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
-    }
+    // 自機の弾が弾かれた所の六角形の盾を、加算で短く光らせる
+    barrierView_->Draw(renderQueue_);
 
     // 敵の弾、中ボスの弾、中ボスのレーザーと予告（それぞれのエフェクトを含む）
     bulletPool_->Draw(renderQueue_);
@@ -961,34 +938,3 @@ uint32_t EnemyManager::BuildGlowInstances() {
     return count;
 }
 
-uint32_t EnemyManager::BuildDeflectFilmInstances() {
-    uint32_t count = 0;
-    uint32_t capacity = static_cast<uint32_t>(filmTransforms_.transformDatas_.size());
-    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
-        // 膜の残り時間がない行は描かない（中ボス以外の行は0のまま）
-        float timer = deflectFilmTimers_[poolIndex];
-        if (timer <= 0.0f || deflectFilmTime_ <= 0.0f) {
-            continue;
-        }
-
-        // 残り時間に合わせてアルファを0へ下げ、一瞬だけ見せる
-        Vector4 color = deflectFilmColor_;
-        color.w *= timer / deflectFilmTime_;
-        for (const std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
-            // 凍った中ボスは弾かないので膜も出さない
-            if (!enemy->IsActive() || enemy->IsFrozen() || count >= capacity) {
-                continue;
-            }
-
-            // 本体の中心（見た目の大きさの高さ）を中心に、本体を包む球にする
-            float scale = enemy->GetVisualScale();
-            float radius = (std::max)(scale * deflectFilmScale_, 0.001f);
-            Vector3 position = { enemy->GetPosition().x, scale, enemy->GetPosition().z };
-            WorldTransforms::TransformData& data = filmTransforms_.transformDatas_[count];
-            data.worldMatrix = Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, 0.0f, 0.0f }, { radius, radius, radius });
-            data.color = color;
-            ++count;
-        }
-    }
-    return count;
-}

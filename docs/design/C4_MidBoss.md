@@ -232,3 +232,91 @@ A12と同じ作り方(Blender 5.1.2をCLIで`--background --factory-startup`実�
 - エフェクトの見た目と重さ(数が多いときのフレーム)。
 - 中ボスの弾が画面の外で消えるか。自機の弾の消え方が前と同じか。
 - エディタで値を上げて難しくできるか。
+
+## C4c 弾かれたときの六角形の盾と、立体のビーム
+
+設計: 2026-12-02(設計子c4-midboss-design。依頼文`c4c-barrier-beam-impl-brief.md`)。実装: 同日。Debug x64のビルドまで確認。ゲームは起動していない(見た目・動き・重さは人間が確かめる)。
+
+### ユーザーの言葉(C4c)
+
+- C4bを遊んで: 「通常の弾をボスに当てたときにバリアっぽいのが出てるけど、これが逆にダメージ通っているように見える」「ビームに立体感がないのがださい。せっかく3Dだから、立体感のあるビームにしたい。」
+- 「膜自体は悪くないから、もっとバリアっぽい見た目にするとかでもいい。」→「案1で」(六角形の盾)。ビームは「A」(円柱を重ねる)。
+- 分裂弾と通常弾の見分けは「ほかのセッションで進めてるからここでは変えない」(G4の範囲。自機の弾の見た目は変えていない)。
+
+### 確定した設計(C4c)
+
+- 自機の弾(段数0)が凍っていない中ボスに弾かれたら、当たった所に六角形の板を中心1枚+周り`ringCount`枚(初期6。蜂の巣の1周)浮かべて、水色で加算で短く光らせて消す。中ボスの本体は光らせない。
+  - 板は中ボスを囲む見えない球(中心は体の中心=見た目の大きさの高さ、半径は見た目の大きさ×`radiusScale`)の表面に、当たった向きを中心に並べ、表面に沿う向きにする(板のモデルの+Yを球の外向きの法線へ)。
+  - 当たった向きは、中ボスの中心から弾の位置へのXZの向き(弾は床と平行に飛ぶので、盾は体の中心の高さに出る。実装子の判断)。
+  - 周りの板は`ringDelay`秒遅れて、`ringAlpha`倍の明るさで光る。光り始めは`growStart`倍の大きさで、`flashTime`秒で1倍へ広がりながら消える。
+  - 光っている間は中ボスに付いて動く。中ボスが割れた・消えたらその場で消す。同時に出せる光は16(連射で重なったら古いものから置き換える)。
+  - 大ボス(見た目の大きさ1.6)は、球・板・間隔とも見た目の大きさに比例して大きくなる。
+- 中ボス全体を包む炎の膜(C4bの`deflectFilm`)と、弾かれの火花のエフェクト(`BossDeflectSpark`)はやめた。自機の弾の跳ね返り(`Deflect`、回りながら跳ね返って消える)はそのまま。分裂弾が当たったとき(本体が白く光り、氷が足元から伸びる)もそのまま。
+- 発射中のレーザーは、床の板ではなく円柱を重ねた立体にした。
+  - 外側: 朱色の半透明の円柱(加算)。直径は今までの帯の太さと同じ(敵一覧の`laserWidth`×発射の太さの倍率。当たりの太さと同じ)。表面に、根元から先端へ流れる模様を付ける(外側の材質の`SetUVMatrix`でUVを毎フレームずらす)。
+  - 芯: 白く細い円柱(加算)。太さは外側の`coreWidthRatio`倍。
+  - 円柱の軸の高さは`beamHeight`(初期1.0。中ボスの体の中心あたり)。根元と先端の炎、火の粉もこの高さに出す。太く出て細くなって消える太さの変化(C4b)はそのまま。
+  - 予告は今のまま床の帯(根元から満ちる)。当たりも今のまま(見た目の太さ=外側の円柱の直径)。
+- 円柱は両面を描く(加算のPSOは裏面を省かない)ので、外側は手前と奥の面が重なって見え、模様が2重に流れる。
+
+### 実装の構造(C4c)
+
+| 場所 | 内容 |
+| --- | --- |
+| 新`BossBarrierView`(`Application/Game/Enemy/`) | 六角形の盾の光。`EnemyManager`が所有する。`Play`(中ボスと弾の位置)、`Update`(ゲームの時間)、`Draw`(加算のインスタンス描画1回)。光ごとに中ボスのポインタと出現の連番を持ち、別の個体になったら消す |
+| `EnemyManager` | 炎の膜(`deflectFilm…`の調整値、残り時間、`CreateDeflectFilm`、`UpdateDeflectFilm`、`BuildDeflectFilmInstances`、膜のインスタンス)を消し、`BossBarrierView`を持つ。`ApplyShotHit`と`ApplyBossIceHit`に当たった弾の位置`shotPosition`を足した。コンストラクタに模様のテクスチャ`beamFlowTextureHandle`を足し、盾と円柱のモデルを`ModelManager`から取る(なければ例外) |
+| `BossLaserPool` | コンストラクタに円柱のモデルと模様のテクスチャを足した。予告は板(今のまま)、発射は芯と外側の円柱(それぞれ1回のインスタンス描画)。外側の材質のUVの行列を`flowRepeat`倍・`flowOffset`ずらしにする。`flowOffset`は`UpdateEffects`でゲームの時間で進める。根元・先端の炎と火の粉は`beamHeight`に出す |
+| `PlayerShotManager` | 弾かれの火花(`sparkEffects_`、`kSparkCount`、`kSparkEffectName`)と、コンストラクタの`effectsManager`を消した。`ApplyShotHit`へ弾の位置を渡す。弾の見た目と跳ね返りの動きは変えていない |
+| `GameScene` | `bossBeamFlow.png`を取って`EnemyManager`へ渡す。`PlayerShotManager`へ`effectsManager_`を渡すのをやめた |
+
+### モデルと絵(C4c)
+
+C4と同じ作り方(Blender 5.1.2をCLIで`--background --factory-startup`実行するスクリプト。MCPは使っていない)。白一色(材質`bossFxWhite`)・1メッシュ・glTF 2.0の別ファイル形式。形はエンジンの座標で組み、Blenderの(-x, -z, y)に置く。
+
+| 項目 | 六角形の盾の板`bossBarrierHex` | ビームの円柱`bossBeamCylinder` | 模様`bossBeamFlow` |
+| --- | --- | --- | --- |
+| ファイル | `Project/Resources/Models/BossFx/bossBarrierHex.gltf`、`.bin` | `Project/Resources/Models/BossFx/bossBeamCylinder.gltf`、`.bin` | `Project/Resources/Textures/Boss/bossBeamFlow.png` |
+| 形 | 縁が太い六角形の枠(中は抜け)。外接円の半径1、内側の頂点の半径0.68、厚み0.08(y -0.04〜0.04)。頂点は+Xから30+60k度で、平らな辺が±X(と60度おき)を向く(蜂の巣に並ぶ向き)。面は平ら。UVなし | 長さ1(+Z)、根元が原点、半径1、24角の側面だけ(両端なし)。UVはUが周(0〜1)、Vが長さ(エンジンで根元0→先端1) | 256×256。RGBは白、アルファに長さ方向へ伸びた18本の筋(地のアルファ0.35〜1)。縦横とも継ぎ目なく繰り返せる。乱数のシード固定 |
+| 三角形 | 48 | 48 | |
+
+- 円柱のVの向き: Blenderでは`v = 1 − z`を入れた。glTFの書き出しでVが反転し、assimpの読み込み(glTF→左下原点)と`aiProcess_FlipUVs`でさらに反転するので、エンジンでは`v = z`になる(ソースの読み込みの流れから求めた。ゲームでは見ていない。模様が逆に流れていたら`flowSpeed`を負にすれば直る)。
+- 名前の重なり: 置く前に`Project/Resources`全体で`bossBarrier`・`bossBeam`・`BeamFlow`を含む素材がないことを確かめた。
+- スクリプトの検査(違えば止まる): 材質1つ・面がすべて三角形、六角形の大きさと向き、円柱の範囲(長さ1・根元が原点・半径1)と外向きの法線、glTFのノード名・メッシュ名・材質・`.bin`・テクスチャなし・UVの有無・POSITIONの範囲、模様の端どうしの差が中の隣どうしの差以下(継ぎ目なし)。実行結果(2026-12-02): すべて通った。
+
+#### 作り方と記録、プレビュー画像
+
+共有フォルダ`C:\Users\syobo\AppData\Roaming\Claude\side-session-notes\local_fbf665ad-307c-4cf5-a48d-594c399ca3c5\c4c-models\`(リポジトリの外)。
+
+- スクリプト: `build_c4c_models.py`。制作元: `sources/c4cModels.blend`。書き出し: `exports/`。実行記録: `run_stdout.log`、`run_stderr.log`
+- プレビュー(`preview/`): `barrier_1_look_down60_studio.png`(中ボスに+X向きから当たったときの盾。見下ろし60度)、`barrier_2_front_flat.png`(当たった向きから見た盾。蜂の巣の並び)、`hex_1_top_flat.png`、`hex_2_look_down45_studio.png`(板1枚)、`cylinder_1_look_down45_studio.png`(円柱1本)、`beam_1_look_down60_xray.png`(中ボスと、外側と芯を重ねたビーム。半透明表示)、`flow_texture_on_black.png`(模様を黒地に朱色で加算したときの見え方)
+- プレビューの色はBlenderの表示用で、ゲームの加算の見え方とは違う。
+
+### 調整値(`DebugParameter`、C4cで足した・変えたもの)
+
+| 所 | 値(初期値) | 意味 |
+| --- | --- | --- |
+| `BossBarrier` / `Shape` | `radiusScale`(1.25)、`hexSize`(0.3)、`hexSpacing`(0.56)、`ringCount`(6。0〜12) | 盾を並べる球の半径(見た目の大きさに対する倍率)、板の外接円の半径、中心と周りの板の間(表面に沿った距離)、周りの板の数。大きさと間隔は見た目の大きさ1のときの値 |
+| `BossBarrier` / `Flash` | `color`(0.3, 0.7, 1.0, 0.9)、`flashTime`(0.25)、`ringDelay`(0.05)、`ringAlpha`(0.6)、`growStart`(0.85) | 板の色(自機の弾の光と同じ水色)、1枚が光って消えるまでの秒、周りの板の遅れ(秒)、周りの板の明るさの倍率、光り始めの大きさの倍率 |
+| `BossLaser` / `Laser` | `beamHeight`(1.0)、`flowSpeed`(1.5)、`flowRepeat`(6) | 円柱の軸の高さ、模様の流れる速さ(1秒に模様何枚分。負で逆向き)、全長で模様を何回繰り返すか(全長で同じ回数なので、長いビームほど模様が伸びる) |
+| `BossLaser` / `Laser`(意味を変えた) | `laserColor`(1, 0.3, 0.08, 0.6)、`coreColor`(1, 1, 1, 1)、`coreWidthRatio`(0.35) | 外側の円柱の色(アルファに模様のアルファが掛かる)、芯の円柱の色(白)、芯の太さ(外側に対する倍率)。初期値をC4bから変えた(`BossLaser`の保存済みのJSONはまだないので、初期値がそのまま入る) |
+| `BossLaser` / `Laser`(意味を変えた) | `height`(0.3) | 予告の帯の高さだけに使う(発射は`beamHeight`) |
+
+- 消した値: `Enemy` / `Boss`の`deflectFilmTime`、`deflectFilmScale`、`deflectFilmColor`。保存済みの`Resources/Json/GameData/Enemy.json`にこれらのキーがあっても、読まれないだけで害はない(保存し直すと消える)。`Enemy.json`など`GameData/`の既存の保存値は変えていない。
+
+### 使わなくなったもの(C4c)
+
+- エフェクト`BossDeflectSpark`(`Resources/Json/Effects/BossDeflectSpark.json`)と粒子`BossDeflectSparkDot`(`Resources/Json/GameData/BossDeflectSparkDot.json`)。コードからは使わなくなったが、ファイルは消さずに残した。
+- 発射中のレーザーを床の板2枚(帯と芯)で描く処理。予告の板はそのまま使う。
+
+### 確かめること(C4c、人間)
+
+- 六角形の盾で「防がれた(効いていない)」と分かるか。分裂弾が当たったとき(本体が白く光り、氷が伸びる)との違いが分かるか。
+- 盾の大きさ・数・光る時間(`BossBarrier`の値)。連射したときの重なり方。大ボスでの大きさ。
+- ビームが立体に見えるか。模様が根元から先端へ流れているか(逆なら`flowSpeed`を負に)、流れる速さ、芯と外側の太さ、高さ。円柱の手前と奥の面が重なった見え方。
+- 中ボスが多いとき・レーザーが多いときの重さ。
+
+### 未確認のこと(C4c)
+
+- ゲーム内での見た目・動き・重さはすべて未確認(Debug x64のビルドまで)。
+- `bossBarrierHex.gltf`、`bossBeamCylinder.gltf`、`bossBeamFlow.png`のエンジンでの読み込みは、C4と同じ書き出し形式であることと、読み込みのソース(`ModelManager`・`TextureManager`はフォルダの中まで名前で探す)までの確認。
+- 円柱のUVの向き(上の「Vの向き」)、加算の材質のUVの行列が外側の円柱にだけ効くこと(インスタンス描画に材質のバッファを渡すと、`Particle.PS`がその`uvTransform`を使うことはソースで確かめた)。
