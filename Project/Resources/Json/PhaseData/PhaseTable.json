@@ -67,8 +67,8 @@
             "spawnPerInterval": 5,
             "type": "Normal",
             "weights": {
-                "chase": 2.0,
-                "fast": 3.0,
+                "chase": 1.0,
+                "fast": 1.0,
                 "shooter": 0.0
             }
         },
@@ -79,8 +79,8 @@
             "spawnPerInterval": 5,
             "type": "Normal",
             "weights": {
-                "chase": 2.0,
-                "fast": 4.0,
+                "chase": 1.0,
+                "fast": 1.0,
                 "shooter": 0.0
             }
         },
@@ -91,8 +91,8 @@
             "spawnPerInterval": 10,
             "type": "Normal",
             "weights": {
-                "chase": 2.0,
-                "fast": 5.0,
+                "chase": 1.0,
+                "fast": 2.0,
                 "shooter": 0.0
             }
         },
@@ -104,7 +104,7 @@
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
-                "fast": 1.0,
+                "fast": 2.0,
                 "shooter": 0.0
             }
         },
@@ -115,8 +115,8 @@
             "spawnPerInterval": 5,
             "type": "Boss",
             "weights": {
-                "chase": 2.0,
-                "fast": 4.0,
+                "chase": 5.0,
+                "fast": 1.0,
                 "shooter": 0.0
             }
         }

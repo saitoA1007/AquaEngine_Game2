@@ -39,7 +39,9 @@ public:
 
     /// <summary>
     /// そのフレームに触った入力を調べ、最後の入力を更新する。シーンのUpdateで毎フレーム呼ぶ。
+    /// キーボード・マウスは触ったその場で切り替える。パッドはパッドの入力がpadHoldTime続いたときだけ切り替える。
     /// キーボード・マウスとパッドを同じフレームに触ったときは、今の入力のまま変えない。
+    /// USE_IMGUIのときは、判定の中身をImGuiのウィンドウ「InputDeviceTracker」に出す。
     /// </summary>
     void Update();
 
@@ -59,9 +61,26 @@ private:
     /// </summary>
     bool IsPadTouched();
 
+    /// <summary>
+    /// パッドの入力が続いている時間を数え、padHoldTimeに届いたかを返す。
+    /// パッドの入力が途切れたか、キーボード・マウスを触ったら数え直す。
+    /// </summary>
+    /// <param name="isPadTouched">このフレームにパッドを触ったか。</param>
+    /// <param name="isKeyboardMouseTouched">このフレームにキーボードかマウスを触ったか。</param>
+    /// <returns>パッドの入力がpadHoldTime以上続いていればtrue。</returns>
+    bool UpdatePadHold(bool isPadTouched, bool isKeyboardMouseTouched);
+
+    /// <summary>
+    /// 判定の中身をImGuiのウィンドウに出す（ちらつきの原因を確かめるため）。USE_IMGUIのときだけ動く。
+    /// </summary>
+    /// <param name="isPadTouched">このフレームにパッドを触ったか。</param>
+    /// <param name="isKeyboardMouseTouched">このフレームにキーボードかマウスを触ったか。</param>
+    void DrawDebugWindow(bool isPadTouched, bool isKeyboardMouseTouched);
+
 private:
     // 調整値
-    float stickThreshold_ = 0.3f;  // パッドを触ったとみなすスティックの倒し量（0〜1。仮）
+    float stickThreshold_ = 0.5f;  // パッドを触ったとみなすスティックの倒し量（0〜1。仮）
+    float padHoldTime_ = 0.2f;     // パッドへ切り替えるまでに、パッドの入力が続く必要がある時間（秒。仮）
 
     // 定数
     inline static const char* kKeyboardMouseCommand = "DeviceKeyboardMouse";  // キーボード・マウスの判定用のコマンド名
@@ -70,6 +89,7 @@ private:
     // 状態
     inline static InputDevice lastDevice_ = InputDevice::kKeyboardMouse;  // 最後に触った入力（シーンをまたいで残す）
     Vector2 previousMousePosition_ = { 0.0f, 0.0f };                     // 前のフレームのマウスの位置（ウィンドウ座標）
+    float padHoldTimer_ = 0.0f;                                          // パッドの入力が続いている時間（秒。止まらない時間で数える）
 
     // 参照（所有しない）
     GameEngine::InputCommand* inputCommand_ = nullptr;

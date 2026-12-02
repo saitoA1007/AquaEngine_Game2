@@ -1,5 +1,9 @@
 #include "pch.h"
 #include "InputDeviceTracker.h"
+#include "FPSCounter.h"
+#ifdef USE_IMGUI
+#include "ImguiManager.h"
+#endif
 using namespace GameEngine;
 
 void InputDeviceTracker::RegisterCommands(InputCommand* inputCommand) {
@@ -27,6 +31,7 @@ InputDeviceTracker::InputDeviceTracker(InputCommand* inputCommand) : inputComman
 void InputDeviceTracker::RegisterDebugParameters() {
     debugParam_ = std::make_unique<DebugParameter>("InputDeviceTracker");
     debugParam_->Register("stickThreshold", stickThreshold_, 0);
+    debugParam_->Register("padHoldTime", padHoldTime_, 1);
     debugParam_->Apply();
 }
 
@@ -37,12 +42,62 @@ void InputDeviceTracker::Update() {
     bool isKeyboardMouseTouched = IsKeyboardMouseTouched();
     bool isPadTouched = IsPadTouched();
 
+    // パッドの一瞬の反応で切り替わらないよう、パッドの入力が続いた時間を数える
+    bool isPadHeld = UpdatePadHold(isPadTouched, isKeyboardMouseTouched);
+
+    DrawDebugWindow(isPadTouched, isKeyboardMouseTouched);
+
     // 何も触っていないとき、両方を同じフレームに触ったときは、今の表示のまま変えない（行ったり来たりしないため）
     if (isKeyboardMouseTouched == isPadTouched) {
         return;
     }
 
-    lastDevice_ = isKeyboardMouseTouched ? InputDevice::kKeyboardMouse : InputDevice::kPad;
+    // キーボード・マウスは触ったその場で切り替える
+    if (isKeyboardMouseTouched) {
+        lastDevice_ = InputDevice::kKeyboardMouse;
+        return;
+    }
+
+    // パッドは入力がpadHoldTime続いたときだけ切り替える
+    if (isPadHeld) {
+        lastDevice_ = InputDevice::kPad;
+    }
+}
+
+bool InputDeviceTracker::UpdatePadHold(bool isPadTouched, bool isKeyboardMouseTouched) {
+    // パッドの入力が途切れたか、キーボード・マウスを触ったら数え直す
+    if (!isPadTouched || isKeyboardMouseTouched) {
+        padHoldTimer_ = 0.0f;
+        return false;
+    }
+
+    // タイトルやゲームオーバーで時間が止まっていても数えられるよう、止まらない時間で進める
+    padHoldTimer_ += FpsCounter::GetDeltaTime();
+    return padHoldTimer_ >= padHoldTime_;
+}
+
+void InputDeviceTracker::DrawDebugWindow(bool isPadTouched, bool isKeyboardMouseTouched) {
+#ifdef USE_IMGUI
+    // ImGuiのフォントは日本語の字形を持たないため、英語で出す
+    const char* deviceName = lastDevice_ == InputDevice::kPad ? "Pad" : "KeyboardMouse";
+    Vector2 leftStick = inputCommand_->GetLeftStick();
+    Vector2 rightStick = inputCommand_->GetRightStick();
+
+    ImGui::Begin("InputDeviceTracker");
+    ImGui::Text("lastDevice: %s", deviceName);
+    ImGui::Text("padHoldTimer: %.3f / %.3f", padHoldTimer_, padHoldTime_);
+    ImGui::Text("leftStick: (%.3f, %.3f) length %.3f", leftStick.x, leftStick.y, leftStick.Length());
+    ImGui::Text("rightStick: (%.3f, %.3f) length %.3f", rightStick.x, rightStick.y, rightStick.Length());
+    ImGui::Text("stickThreshold: %.3f", stickThreshold_);
+    ImGui::Text("DevicePad command: %s", inputCommand_->IsCommandActive(kPadCommand) ? "active" : "-");
+    ImGui::Text("padTouched: %s", isPadTouched ? "yes" : "-");
+    ImGui::Text("keyboardMouseTouched: %s", isKeyboardMouseTouched ? "yes" : "-");
+    ImGui::End();
+#else
+    // 遊ぶ画面では何も出さない
+    (void)isPadTouched;
+    (void)isKeyboardMouseTouched;
+#endif
 }
 
 bool InputDeviceTracker::IsKeyboardMouseTouched() {
