@@ -102,6 +102,13 @@ public:
     bool TakeDamage(int32_t damage);
 
     /// <summary>
+    /// HPを回復する。最大HPを超えない。無敵時間と見た目は変えない。
+    /// </summary>
+    /// <param name="amount">増やすHP</param>
+    /// <returns>実際にHPが増えたらtrue。最大HPのときや回復量0ならfalse</returns>
+    bool Heal(int32_t amount);
+
+    /// <summary>
     /// 初期HP（最大HP）を取得する。
     /// </summary>
     int32_t GetMaxHp() const { return initialHp_; }

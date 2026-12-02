@@ -13,6 +13,7 @@
 #include "Application/Game/Enemy/EnemyManager.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
 #include "Application/Game/Effect/SplitFlashEffect.h"
+#include "Application/Game/Effect/PlayerHealEffect.h"
 #include "Application/Game/Item/ItemManager.h"
 #include "Application/Game/Player/PlayerShotManager.h"
 #include "Application/Game/Player/PadVibration.h"
@@ -22,6 +23,8 @@
 #include "Application/Game/UI/ComboPopupView.h"
 #include "Application/Game/UI/ControlGuideView.h"
 #include "Application/Game/UI/InputDeviceTracker.h"
+#include "Application/Game/UI/BossMarkerView.h"
+#include "Application/Game/UI/PhaseBannerView.h"
 
 class GameScene : public GameEngine::IScene {
 public:
@@ -96,6 +99,8 @@ private: // アセット
 	uint32_t enemyBulletTextureHandle_ = 0; // 敵の弾の丸い絵
 	uint32_t bossBeamFlowTextureHandle_ = 0; // 中ボスのビームの外側に流す模様（Resources/Textures/Boss）
 	ControlGuideTextures controlGuideTextures_; // 操作方法のパネルの画像（Resources/Textures/UI/ControlGuide）
+	uint32_t bossMarkerFaceTextureHandle_ = 0; // 中ボスの目印の面の画像（Resources/Textures/UI/BossMarker）
+	uint32_t bossMarkerRimTextureHandle_ = 0;  // 中ボスの目印の縁の画像（Resources/Textures/UI/BossMarker）
 
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
@@ -117,6 +122,9 @@ private: // ゲームの状態
 	ComboPopupView* comboPopupView_ = nullptr;
 	ControlGuideView* controlGuideView_ = nullptr;
 	GameOverView* gameOverView_ = nullptr;
+	BossMarkerView* bossMarkerView_ = nullptr;     // 中ボスの目印と画面の端の矢印
+	PhaseBannerView* phaseBannerView_ = nullptr;   // 「PHASE n / 10」の表示
+	PlayerHealEffect* playerHealEffect_ = nullptr; // 自機の周りの回復のエフェクト
 
 	// ゲームが終わって（ゲームオーバーかクリア）、終わりの表示中か。Initializeで戻す
 	bool isGameEnded_ = false;
@@ -151,6 +159,12 @@ private: // 定数
 	// 自機の丸影の、暗い円と水色の輪の画像の名前（Resources/Textures/Player。白一色で形はアルファ）
 	inline static const char* kPlayerShadowDiscName = "PlayerShadowDisc.png";
 	inline static const char* kPlayerShadowRingName = "PlayerShadowRing.png";
+	// 中ボスの目印の、面と縁の画像の名前（Resources/Textures/UI/BossMarker。白一色で形はアルファ）
+	inline static const char* kBossMarkerFaceName = "BossMarkerFace.png";
+	inline static const char* kBossMarkerRimName = "BossMarkerRim.png";
+
+	// 中ボス（大ボスを除く）を倒したときに戻すHP（仕様で1に決めた値）
+	static constexpr int32_t kBossHealAmount = 1;
 
 	// 遷移先のシーン名（SetUpScenes.hの登録名）
 	inline static const char* kGameSceneName = "Game";
@@ -166,6 +180,9 @@ private: // 調整値
 	// 被弾の反応
 	float hitStopTime_ = 0.08f;       // 被弾の瞬間に世界を止める時間（秒。止まらない時間で数える）（仮）
 	float damageShardRadius_ = 0.5f;  // 被弾で飛ばす氷の欠片が収まる球の半径（ワールド単位）（仮）
+
+	// 中ボスの撃破
+	float bannerDelay_ = 0.3f;        // 中ボスを倒してから「PHASE n / 10」を出すまでの時間（秒。割れる閃光を先に見せる）（仮）
 
 	// 調整値の機能
 	std::unique_ptr<GameEngine::DebugParameter> debugParam_;
@@ -215,6 +232,18 @@ private:
 	void PlayDamageReaction();
 
 	/// <summary>
+	/// 中ボス（大ボスを除く）を倒してフェーズが進んだときの報酬と演出を出す。PhaseDirector::OnBossDefeatedの後に呼ぶ。
+	/// HPを1戻し（最大なら何もしない）、戻ったら自機の周りに回復のエフェクトを出す。少し遅らせて「PHASE n / 10」を出す。
+	/// 大ボスを倒してクリアになったときは何もしない。
+	/// </summary>
+	void PlayBossDefeatReward();
+
+	/// <summary>
+	/// 中ボスの有無と位置を目印へ、自機の位置を回復のエフェクトへ渡す。毎フレーム、カメラの更新の後に呼ぶ。
+	/// </summary>
+	void UpdateBossGuide();
+
+	/// <summary>
 	/// 自機の弾を進めて敵へ当てる。敵の更新後に呼ぶ。
 	/// </summary>
 	void StepPlayerShots();
@@ -253,7 +282,7 @@ private:
 	void CheckGameEnd();
 
 	/// <summary>
-	/// ゲームを終える。終わりの状態を立て、入力と振動を止め、操作方法のパネルを隠して、終わりの表示を開く。
+	/// ゲームを終える。終わりの状態を立て、入力と振動を止め、操作方法のパネルと中ボスの目印とフェーズの表示を隠して、終わりの表示を開く。
 	/// </summary>
 	/// <param name="endType">ゲームの終わり方</param>
 	void EndGame(GameEndType endType);

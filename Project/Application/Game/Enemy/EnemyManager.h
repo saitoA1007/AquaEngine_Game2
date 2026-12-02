@@ -151,6 +151,14 @@ public:
     /// </summary>
     void RemoveBosses();
 
+    /// <summary>
+    /// 出ている中ボス（種類がBoss…。凍っている間も含む）の位置と見た目の大きさを返す。中ボスの目印に使う。
+    /// </summary>
+    /// <param name="outPosition">出ているときの中ボスの位置（足元。高さは0）</param>
+    /// <param name="outVisualScale">出ているときの中ボスの見た目の大きさ（球の半径。体の高さはこの2倍）</param>
+    /// <returns>中ボスが出ていればtrue。出ていなければ引数を変えずにfalse</returns>
+    bool TryGetBossPosition(Vector3& outPosition, float& outVisualScale) const;
+
 private:
     /// <summary>
     /// 凍っていない中ボスに弾が当たった処理。自機の弾は弾いて当たった所に六角形の盾を一瞬光らせ、分裂弾は凍りを進めて白く光らせ、閾値に届いたら凍らせる。

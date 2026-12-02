@@ -64,6 +64,7 @@ void HpHudView::RegisterDebugParameters() {
     const std::string kLayoutGroup = "Layout";
     const std::string kColorGroup = "Color";
     const std::string kShardGroup = "Shard";
+    const std::string kHealGroup = "Heal";
 
     debugParam_ = std::make_unique<DebugParameter>(kDebugName);
     debugParam_->Register("origin", origin_, 0, kLayoutGroup);
@@ -88,6 +89,9 @@ void HpHudView::RegisterDebugParameters() {
     debugParam_->Register("radiusScale", pileSettings_.radiusScale, 7, kShardGroup);
     debugParam_->Register("depthSettle", pileSettings_.depthSettle, 8, kShardGroup);
     debugParam_->Register("sleepSpeed", pileSettings_.sleepSpeed, 9, kShardGroup);
+
+    debugParam_->Register("healBounceTime", healBounceTime_, 0, kHealGroup);
+    debugParam_->Register("healOvershoot", healOvershoot_, 1, kHealGroup);
     debugParam_->Apply();
 }
 
@@ -125,9 +129,10 @@ void HpHudView::SetHp(int32_t hp, int32_t maxHp) {
             icon.pile.Start(shardShapes_, spinAngle_, innerApothem, pileSettings_);
         }
     } else if (clampedHp > shownHp_) {
-        // 増えた分は核を戻し、欠片を消す
+        // 増えた分は核を戻し、欠片を消す。戻った核は空の枠に大きく弾んで戻る
         for (int32_t i = shownHp_; i < clampedHp; ++i) {
             icons_[i].isAlive = true;
+            icons_[i].healTime = 0.0f;
             icons_[i].pile.Clear();
         }
     }
@@ -145,11 +150,29 @@ void HpHudView::Update(float deltaTime) {
 
     for (Icon& icon : icons_) {
         if (icon.isAlive) {
+            // 弾み終わったら、弾んでいない状態へ戻す
+            if (icon.healTime >= 0.0f) {
+                icon.healTime += deltaTime;
+                if (icon.healTime >= healBounceTime_) {
+                    icon.healTime = -1.0f;
+                }
+            }
             continue;
         }
         icon.lostTime += deltaTime;
         icon.pile.Update(deltaTime, pileSettings_);
     }
+}
+
+float HpHudView::CalcHealScale(float healTime) const {
+    if (healTime < 0.0f) {
+        return 1.0f;
+    }
+
+    // ease out back: 0から始まって1を越え、1へ戻る。越える大きさはhealOvershootで決まる
+    float t = (std::clamp)(healTime / (std::max)(healBounceTime_, 0.01f), 0.0f, 1.0f);
+    float u = t - 1.0f;
+    return 1.0f + (healOvershoot_ + 1.0f) * u * u * u + healOvershoot_ * u * u;
 }
 
 Vector3 HpHudView::ScreenToWorld(const Vector2& screen) const {
@@ -218,10 +241,11 @@ void HpHudView::Draw(RenderQueue* renderQueue) {
         frame.color = icon.isAlive ? frameColor_ : LerpLostColor(frameColor_, lostFrameColor_, icon.lostTime);
         frame.textureHandle = whiteTextureHandle_;
 
-        // 核（画面の縦の軸まわりに回す）
+        // 核（画面の縦の軸まわりに回す）。回復で戻った直後は、弾む大きさを掛ける
         if (icon.isAlive) {
+            float healScale = CalcHealScale(icon.healTime);
             WorldTransforms::TransformData& core = coreTransforms_.transformDatas_[coreCount++];
-            core.worldMatrix = spin * place;
+            core.worldMatrix = Matrix4x4::MakeScaleMatrix({ healScale, healScale, healScale }) * spin * place;
             core.color = coreColor_;
             core.textureHandle = whiteTextureHandle_;
             continue;

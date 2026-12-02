@@ -90,6 +90,9 @@ void GameScene::Update() {
 	// 押し戻し後のプレイヤー位置を追従する
 	gameCamera_->Update(player_->GetPosition());
 
+	// 中ボスの目印と回復のエフェクトへ、更新後の位置を渡す
+	UpdateBossGuide();
+
 	// 表示用の値を最後にまとめて渡す（オブジェクトの更新はシーンの更新より先に走るため、描画の直前に最新になる）
 	UpdateHud();
 
@@ -155,6 +158,10 @@ void GameScene::LoadAssets() {
 	// 操作方法のパネルの画像を取得する
 	LoadControlGuideTextures();
 
+	// 中ボスの目印の画像を取得する（Resources/Textures/UI/BossMarker）
+	bossMarkerFaceTextureHandle_ = textureManager_->GetHandleByName(kBossMarkerFaceName);
+	bossMarkerRimTextureHandle_ = textureManager_->GetHandleByName(kBossMarkerRimName);
+
 	// HPアイコン（3D）のモデルを取得する。破片モデルは核を8個に分けたもの（_cellの破壊グループが1つ）
 	hpHudModels_.frame = modelManager_->GetNameByModel("hpFrame.gltf");
 	hpHudModels_.core = modelManager_->GetNameByModel("hpCore.gltf");
@@ -190,6 +197,8 @@ void GameScene::LoadAssets() {
 	assert(skyboxTextureHandle_ != 0);
 	assert(playerViewAssets_.shadowDiscTextureHandle != 0);
 	assert(playerViewAssets_.shadowRingTextureHandle != 0);
+	assert(bossMarkerFaceTextureHandle_ != 0);
+	assert(bossMarkerRimTextureHandle_ != 0);
 }
 
 void GameScene::LoadControlGuideTextures() {
@@ -217,6 +226,7 @@ void GameScene::RegisterDebugParameters() {
 	const std::string kLightGroup = "Light";
 	const std::string kPlayerStatsGroup = "PlayerStats";
 	const std::string kHitReactionGroup = "HitReaction";
+	const std::string kBossDefeatGroup = "BossDefeat";
 
 	debugParam_ = std::make_unique<DebugParameter>("GameScene");
 
@@ -231,6 +241,9 @@ void GameScene::RegisterDebugParameters() {
 	// 被弾の反応
 	debugParam_->Register("hitStopTime", hitStopTime_, 0, kHitReactionGroup);
 	debugParam_->Register("shardRadius", damageShardRadius_, 1, kHitReactionGroup);
+
+	// 中ボスの撃破
+	debugParam_->Register("bannerDelay", bannerDelay_, 0, kBossDefeatGroup);
 
 	debugParam_->Apply();
 }
@@ -263,6 +276,9 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 分裂の閃光（エフェクトエディタで作るSplitFlash。アセットがなければ何も出さない）
 	splitFlashEffect_ = gameObjectManager_->AddObject<SplitFlashEffect>(effectsManager_);
 
+	// 中ボスを倒して回復したときの、自機の周りの粒（PlayerHeal。アセットがなければ何も出さない）
+	playerHealEffect_ = gameObjectManager_->AddObject<PlayerHealEffect>(effectsManager_);
+
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う。中ボスの弾のモデルとレーザーの帯は白いテクスチャを使う。
 	// 中ボスの弾が画面の外かはゲームのカメラで調べ、中ボスの攻撃のエフェクトはエンジンのEffectのアセットから作る（アセットがなければ何も出さない）。中ボスのビームの外側には流れる模様を貼る
 	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, whiteTextureHandle_, bossBeamFlowTextureHandle_, planeXZModel_, shatterEffect_,
@@ -284,12 +300,13 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// アイテム（プレイヤーと敵より後に作る）。正八面体はHPアイコンの核と同じモデルを使う
 	itemManager_ = gameObjectManager_->AddObject<ItemManager>(player_, gameCamera_->GetCamera(), fontManager_, hpHudModels_.core);
 
-	// 撃破の通知で、連鎖数を数え、アイテムを落とし、中ボスならフェーズを進める
+	// 撃破の通知で、連鎖数を数え、アイテムを落とし、中ボスならフェーズを進めて、回復とフェーズの表示を出す
 	enemyManager_->SetDefeatCallback([this](const EnemyDefeatInfo& info) {
 		comboPopupView_->AddHit(info.chainId, info.position);
 		itemManager_->TryDrop(info.position);
 		if (info.isBoss) {
 			phaseDirector_->OnBossDefeated();
+			PlayBossDefeatReward();
 		}
 		});
 
@@ -308,6 +325,11 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 
 	// 右下の操作方法のパネル（ゲーム中は常に出し、終わったら隠す）
 	controlGuideView_ = gameObjectManager_->AddObject<ControlGuideView>(fontManager_, controlGuideTextures_);
+
+	// 中ボスの目印（画面の外なら端の矢印）と、フェーズの表示。始まりに「PHASE 1 / 10」を出す
+	bossMarkerView_ = gameObjectManager_->AddObject<BossMarkerView>(gameCamera_->GetCamera(), bossMarkerFaceTextureHandle_, bossMarkerRimTextureHandle_);
+	phaseBannerView_ = gameObjectManager_->AddObject<PhaseBannerView>(fontManager_, comboBurstTextureHandle_);
+	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), 0.0f);
 
 
 	// ゲームオーバーの表示（一番手前に重ねる）
@@ -375,6 +397,8 @@ void GameScene::EndGame(GameEndType endType) {
 	player_->SetInputEnabled(false);
 	padVibration_->Stop();
 	controlGuideView_->SetVisible(false);
+	bossMarkerView_->SetVisible(false);
+	phaseBannerView_->SetVisible(false);
 	gameOverView_->Open(endType);
 }
 
@@ -400,6 +424,31 @@ void GameScene::UpdateHud() {
 	input.maxHp = player_->GetMaxHp();
 	gameHud_->SetInput(input);
 
+}
+
+void GameScene::PlayBossDefeatReward() {
+	// 大ボスを倒したときはクリアになるので、回復もフェーズの表示も出さない
+	if (phaseDirector_->IsCleared()) {
+		return;
+	}
+
+	// HPを戻す。戻ったときだけ、自機の周りに回復の粒を出す（HPアイコンの核は、次のUpdateHudで増えた分が弾んで戻る）
+	if (player_->Heal(kBossHealAmount)) {
+		playerHealEffect_->SetFollowPosition(player_->GetPosition());
+		playerHealEffect_->Play();
+	}
+
+	// 中ボスが割れる閃光を先に見せるため、少し遅らせてフェーズの表示を出す
+	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), bannerDelay_);
+}
+
+void GameScene::UpdateBossGuide() {
+	Vector3 bossPosition = { 0.0f, 0.0f, 0.0f };
+	float bossVisualScale = 0.0f;
+	bool hasBoss = enemyManager_->TryGetBossPosition(bossPosition, bossVisualScale);
+	bossMarkerView_->SetTarget(hasBoss, bossPosition, bossVisualScale);
+
+	playerHealEffect_->SetFollowPosition(player_->GetPosition());
 }
 
 void GameScene::StepPlayerShots() {

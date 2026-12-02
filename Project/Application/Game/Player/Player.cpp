@@ -290,6 +290,16 @@ bool Player::TakeDamage(int32_t damage) {
     return true;
 }
 
+bool Player::Heal(int32_t amount) {
+    // 最大HPのとき、または回復量がないときは何もしない
+    if (amount <= 0 || hp_ >= initialHp_) {
+        return false;
+    }
+
+    hp_ = (std::min)(hp_ + amount, initialHp_);
+    return true;
+}
+
 void Player::ApplyPushback(const Vector3& offset) {
     // 押し戻したあともフィールド内に収める
     position_.x += offset.x;

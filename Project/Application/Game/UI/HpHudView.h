@@ -57,6 +57,13 @@ public:
     void PlayDamage() { isDamagePending_ = true; }
 
     /// <summary>
+    /// 核が増えた（回復した）アイコンの、核が弾んで戻る演出の大きさの倍率を求める。
+    /// 0から始まり、1を大きく越えてから1へ戻る（ease out back）。弾み終わったら1。
+    /// </summary>
+    /// <param name="healTime">核が戻ってからの時間（秒）。負なら弾んでいない</param>
+    float CalcHealScale(float healTime) const;
+
+    /// <summary>
     /// 核の回転、色の変化、欠片の動きを進める。
     /// </summary>
     /// <param name="deltaTime">止まらない時間の経過（秒）</param>
@@ -73,6 +80,7 @@ private:
     struct Icon {
         bool isAlive = true;        // 核が残っているか
         float lostTime = 0.0f;      // 核を失ってからの時間（秒）。色の変化に使う
+        float healTime = -1.0f;     // 核が戻ってからの時間（秒）。弾む演出に使う（負は弾んでいない）
         HpShardPile pile;           // 砕けた欠片（失った後も積もって残る）
     };
 
@@ -116,6 +124,10 @@ private:
     Vector4 lostCoreColor_ = { 0.1f, 0.12f, 0.16f, 1.0f };  // 失った後の欠片の色
     Vector4 lostFrameColor_ = { 0.1f, 0.12f, 0.16f, 1.0f }; // 失った後の枠の色
     float shatterTime_ = 0.6f;                              // 砕けてから失った色になるまでの時間（秒）
+
+    // 調整値（回復で核が戻るとき）
+    float healBounceTime_ = 0.45f;                          // 核が弾んで戻るまでの時間（秒）（仮）
+    float healOvershoot_ = 3.0f;                            // 弾む大きさ（ease out backの強さ。3で最大およそ1.25倍）（仮）
 
     // 調整値（欠片の動き）
     HpShardPile::Settings pileSettings_;

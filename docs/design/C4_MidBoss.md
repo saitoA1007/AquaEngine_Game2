@@ -367,3 +367,71 @@ C4と同じ作り方(Blender 5.1.2をCLIで`--background --factory-startup`実�
 ### 未確認のこと(C4e)
 
 - ゲーム内での見た目・動き・当たり・難しさはすべて未確認(Debug x64のビルドまで)。
+
+## C4d 中ボスの案内と撃破の演出
+
+2026-12-02にユーザーが確定。フェーズは中ボスを倒すと進むが、それが分かりにくかったので、中ボスの位置の案内と、倒したときの報酬・演出を足した。
+
+### ユーザーの言葉(C4d)
+
+- 「中ボスを倒すと次の段階に進めることがわかりずらいから、中ボスの上にアイコンとか出して、画面外に出ても位置がわかるようにする。中ボスを倒したときに何か報酬を与えるか、フェーズがすすんだことがわかるような演出を加える。」
+- 目印: 「プレイヤーの形と同じアイコンをボスの上に出すみたいなのでいいんじゃない？色はいったん任せる」→「2Dの絵・水色」。画面外: 「画面の端に矢印」。
+- 報酬: 「HP1回復とフェーズが進んだことの演出」。「HPの核が弾んで戻る。プレイヤー周りに回復したエフェクトを出す。」HPが最大のとき: 「何もしない」。
+- フェーズの文字: 「『PHASE 3 / 10』、開始時も」。確定: 「確定」。
+
+### 確定した設計(C4d)
+
+- **目印(画面の中)**: 自機のつらら核(A10。前2.2、後ろ0.7、太さの半径0.55の4角の双角錐)を横から見た形を、先を下へ向けた2Dの絵にする。面は水色(0.4, 0.8, 1.0)、縁と真ん中の稜線は暗い紺(0.05, 0.08, 0.2)。中ボスの体の上端(見た目の大きさ`visualScale`の2倍の高さ。大ボスは大きいのでその分高くなる)から`markerHeight`上に置き、ゆっくり上下させる。中ボスが出たときに弾んで出る。中ボスがいなくなったら(倒した、`RemoveBosses`)消える。凍っている間も出す。
+- **画面の外**: 目印を置く点が画面の外(`ScreenUtility::IsOutsideScreen`、余白`outsideMargin`)なら、同じ絵を画面の端に置き、先を中ボスの方へ向ける。置く所は、画面の中心と目印の点の画面の座標を結ぶ線が、画面の縁から`edgeMargin`内側の四角と交わる点。左上のHPと右下の操作のパネルの四角(矢印の大きさの半分だけ広げる)に入ったら、点が乗っている画面の縁に沿って、その四角の外の縁へ寄せる。距離による大きさの変化はしない。ゲームの終わり(`GameScene::EndGame`)では隠す。
+- **フェーズの表示**: 画面の中央より少し上に「PHASE n / 10」(最後のフェーズは「FINAL PHASE」)を白い文字で出す。縁は紺、影つき(`OutlinedText`。源直ゴシック EMG 2 - Medium)。後ろにHIT表示と同じ水色の半透明の氷の破裂(`ComboBurst.png`)を、文字の幅に合わせて横長に置く。弾んで出る→とどまる(出てから1.5秒)→0.4秒で薄れて消える。分母はフェーズ表の行の数。出す時はゲームの始まり(待ちなし)と、中ボスを倒してフェーズが進んだとき(`bannerDelay` 0.3秒遅らせる)。大ボスを倒したときはクリアになるので出さない。デバッグの飛び先(`JumpToPhase`)では出さない(実装子の判断)。ゲームの終わりでは隠す。
+- **撃破の報酬**: 中ボス(大ボスを除く)を倒したら、HPを1戻す(`Player::Heal`。最大を超えない)。HPが最大なら回復もエフェクトも出さず、フェーズの表示だけ出る。HPが戻ると、左上のHPアイコンで戻った核が空の枠に大きく弾んで戻り(0から1を越えて1へ。ease out back)、自機の周りに水色と白の粒が核の高さから上へ上がる。粒は自機に付いていく。アイテムの落ち方は今のまま。
+- U3との分担: カメラの揺れ、時間の停止、画面全体の閃光、画面の縁の演出は使わない。回復の粒は核の高さ(自機の位置から0.6上)から上へ出し、丸影(地面)と層を分ける。
+
+### 実装の構造(C4d)
+
+| 所 | 内容 |
+| --- | --- |
+| `EnemyManager::TryGetBossPosition` | 出ている中ボス(種類が`Boss…`の使用中の個体。凍っている間も含む)の位置と見た目の大きさを返す |
+| `PhaseDirector::GetPhaseCount` | フェーズ表の行の数を返す |
+| `Player::Heal` | HPを戻す。最大を超えない。戻ったかを返す。無敵・点滅・`TakeDamage`は変えない |
+| `HpHudView` | `SetHp`でHPが増えた核に`healTime`を付け、描くときに核の大きさへ弾みの倍率を掛ける(止まらない時間で進む) |
+| 新`BossMarkerView`(`Application/Game/UI/`) | 目印と画面の端の矢印。`SetTarget`で毎フレーム中ボスの有無と位置を受け取る。時間(弾みと揺れ)は`Update`でゲームの時間で進め、置く位置は`Draw`の直前に最新のカメラで決める(カメラはシーンの更新の最後に動くため) |
+| 新`PhaseBannerView`(`Application/Game/UI/`) | 「PHASE n / 10」。`Show(phase, phaseCount, delay)`。ゲームの時間で進む |
+| 新`PlayerHealEffect`(`Application/Game/Effect/`) | 回復の粒。`EffectPool`(2つ)でエフェクト`PlayerHeal`を作る。アセットがなければログを1回出して何も出さない。粒は自機の位置への平行移動の行列を親にして付いていく(`EffectObject::SetParent`) |
+| `GameScene` | 撃破の通知で中ボスなら`OnBossDefeated`の後に`PlayBossDefeatReward`(クリアなら何もしない。`Heal`が通れば粒、`Show`)。始まりに`Show(1, 10, 0)`。カメラの更新の後に`UpdateBossGuide`(中ボスの位置を目印へ、自機の位置を粒へ)。`EndGame`で目印とフェーズの表示を隠す |
+
+- UIのクラスは`Player`、`EnemyManager`、`PhaseDirector`を知らない。`GameScene`が値を渡す。
+
+### 画像とエフェクト(C4d)
+
+- 画像(白一色、形はアルファ。色はプログラムで掛ける。128×128): `Resources/Textures/UI/BossMarker/BossMarkerFace.png`(面)、`BossMarkerRim.png`(縁の帯6pxと真ん中の稜線)。名前が`Project/Resources`全体で重ならないことを確かめた。
+- 画像はBlender 5.1のCLI(`--background --factory-startup --python`)で作った。スクリプトとプレビュー画像は共有フォルダ(リポジトリの外)の`c4d-assets/`(`build_boss_marker.py`、`boss_marker_preview.png`)。スクリプトは形を計算で描くだけで、乱数は使わない。
+- エフェクト(新しく足しただけ): `Resources/Json/Effects/PlayerHeal.json`(Burstのトラック2本。水色の粒20個を0秒、白い粒10個を0.12秒)、`Resources/Json/GameData/PlayerHealDot.json`(水色。0.6〜0.95秒、上へ1.0〜2.4)、`PlayerHealGlint.json`(白。0.45〜0.75秒、上へ1.6〜3.0)。どちらも半径0.45の円から出て、加算、薄れて縮む。
+
+### 調整値(`DebugParameter`、C4dで足したもの)
+
+| 所 | 値(初期値) | 意味 |
+| --- | --- | --- |
+| `BossMarkerView` / `Overhead` | `markerHeight`(0.8)、`iconSize`(56)、`bobAmount`(6)、`bobSpeed`(3)、`popTime`(0.35)、`popOvershoot`(3)、`faceColor`、`rimColor` | 体の上端からの高さ(ワールド)、絵の一辺(px)、揺れの幅(px)と速さ、出るときの弾み、色 |
+| `BossMarkerView` / `Edge` | `outsideMargin`(-20)、`edgeMargin`(40)、`edgeIconSize`(56)、`hpAvoidMax`(224, 114)、`panelAvoidMin`(1028, 502) | 画面の外かの余白(負で内側)、端からの距離、端の矢印の一辺、避ける左上の四角の右下の角、避ける右下の四角の左上の角(どちらも仮。今のHPとパネルの表示に合わせた値) |
+| `PhaseBannerView` / `Time` | `popTime`(0.3)、`popOvershoot`(2.5)、`holdTime`(1.5)、`fadeTime`(0.4) | 弾んで出る時間と大きさ、薄れ始めるまで、消えるまで |
+| `PhaseBannerView` / `Look` | `center`(640, 250)、`fontSize`(72)、`burstSizeRatio`(1.3, 2.6)、`textColor`、`outlineColor`、`shadowColor`、`burstColor`、`outlineRatio`(0.06)、`shadowRatio`(0.06, 0.06) | 位置、文字の大きさ、破裂の大きさ(横は文字の幅、縦は文字の大きさに対する割合)、色 |
+| `HpHudView` / `Heal` | `healBounceTime`(0.45)、`healOvershoot`(3) | 戻った核が弾んで戻る時間と大きさ |
+| `PlayerHealEffect` | `height`(0.6) | 粒を出す高さ(自機の位置から) |
+| `GameScene` / `BossDefeat` | `bannerDelay`(0.3) | 中ボスを倒してからフェーズの表示を出すまで(秒) |
+
+- 回復量1は仕様で決めた値なので、調整値にせず`GameScene::kBossHealAmount`に置いた。`GameData/`の既存の保存値は変えていない。
+
+### 確かめること(C4d、人間)
+
+- 目印が中ボスの上で見やすいか(大きさ・高さ・揺れ)。大ボスで頭に重ならないか。
+- 画面の外で端の矢印が中ボスの方を指すか(向きが左右逆になっていないか)。右下のパネルと左上のHPを避けるか。
+- 「PHASE n / 10」の出るタイミング・位置・長さ。始まりの「PHASE 1 / 10」と、最後の「FINAL PHASE」。
+- HPが減っているときに中ボスを倒すと、核が弾んで戻り、自機の周りに回復の粒が出るか。粒が自機に付いていくか。HPが最大のときは何も出ないか。
+- U3の被弾の反応(揺れ、ヒットストップ、閃光、丸影)と重ならないか。
+- 大ボスを倒したときに文字や回復が出ずにクリアになるか。
+
+### 未確認のこと(C4d)
+
+- ゲーム内での見た目・動き・タイミングはすべて未確認(Debug x64のビルドまで)。特に、スプライトの回転の向き(端の矢印の向き)はエンジンの行列から計算で決めただけで、画面では見ていない。
+- 回復の粒の`Circle`の形が、どの面(XZかXY)に広がるかは確かめていない。

@@ -330,6 +330,12 @@
     <ClCompile Include="Application\Game\UI\ComboPopupView.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\UI\BossMarkerView.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\UI\PhaseBannerView.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Item\ItemManager.cpp">
       <Filter>Application\Game\Item</Filter>
     </ClCompile>
@@ -352,6 +358,9 @@
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Effect\SplitFlashEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Effect\PlayerHealEffect.cpp">
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Effect\EffectPool.cpp">
@@ -1004,6 +1013,12 @@
     <ClInclude Include="Application\Game\UI\ComboPopupView.h">
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
+    <ClInclude Include="Application\Game\UI\BossMarkerView.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\UI\PhaseBannerView.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
     <ClInclude Include="Application\Game\Item\ItemManager.h">
       <Filter>Application\Game\Item</Filter>
     </ClInclude>
@@ -1026,6 +1041,9 @@
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\SplitFlashEffect.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\PlayerHealEffect.h">
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\EffectPool.h">

@@ -1,0 +1,34 @@
+{
+    "Duration": 0.2,
+    "IsLoop": false,
+    "Tracks": [
+        {
+            "Duration": 1,
+            "EmitMode": "Burst",
+            "MaxNum": 20,
+            "ModelName": "plane.obj",
+            "Name": "Track0",
+            "Offset": [
+                0,
+                0,
+                0
+            ],
+            "ParticleName": "PlayerHealDot",
+            "StartTime": 0
+        },
+        {
+            "Duration": 1,
+            "EmitMode": "Burst",
+            "MaxNum": 10,
+            "ModelName": "plane.obj",
+            "Name": "Track1",
+            "Offset": [
+                0,
+                0,
+                0
+            ],
+            "ParticleName": "PlayerHealGlint",
+            "StartTime": 0.12
+        }
+    ]
+}

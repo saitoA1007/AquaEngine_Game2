@@ -720,6 +720,25 @@ void EnemyManager::RemoveBosses() {
     }
 }
 
+bool EnemyManager::TryGetBossPosition(Vector3& outPosition, float& outVisualScale) const {
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        if (!EnemyDefinitionIO::IsBossKind(definitions_[poolIndex].kind)) {
+            continue;
+        }
+
+        // 中ボスは1体ずつ出るので、最初に見つけた使用中の個体を返す
+        for (const std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
+            if (!enemy->IsActive()) {
+                continue;
+            }
+            outPosition = enemy->GetPosition();
+            outVisualScale = enemy->GetVisualScale();
+            return true;
+        }
+    }
+    return false;
+}
+
 void EnemyManager::ResolveWalls(const EnemyInput& input, float deltaTime) {
     for (int32_t iteration = 0; iteration < kResolveIterations; ++iteration) {
         for (Enemy* enemy : active_) {

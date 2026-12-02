@@ -55,6 +55,11 @@ public:
     int32_t GetPhase() const { return phase_; }
 
     /// <summary>
+    /// フェーズの数（フェーズ表の行の数）を取得する。フェーズの表示の分母に使う。
+    /// </summary>
+    int32_t GetPhaseCount() const { return static_cast<int32_t>(table_.phases.size()); }
+
+    /// <summary>
     /// 最後のフェーズの中ボス（大ボス）を倒して、クリアの状態になったかを返す。
     /// </summary>
     bool IsCleared() const { return isCleared_; }
