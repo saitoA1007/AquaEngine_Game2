@@ -1,17 +1,16 @@
 #include "pch.h"
 #include "BossBulletPool.h"
 #include "Matrix4x4.h"
-#include "Application/Game/Camera/ScreenUtility.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 using namespace GameEngine;
 
 BossBulletPool::BossBulletPool(Model* bulletModel, uint32_t whiteTextureHandle, Model* glowPlateModel, uint32_t glowTextureHandle,
-    const Camera* camera, EffectsManager* effectsManager)
-    : bulletModel_(bulletModel), glowPlateModel_(glowPlateModel), camera_(camera) {
-    if (bulletModel_ == nullptr || glowPlateModel_ == nullptr || camera_ == nullptr) {
-        throw std::runtime_error("BossBulletPool: bullet model, glow plate model or camera is missing");
+    EffectsManager* effectsManager)
+    : bulletModel_(bulletModel), glowPlateModel_(glowPlateModel) {
+    if (bulletModel_ == nullptr || glowPlateModel_ == nullptr) {
+        throw std::runtime_error("BossBulletPool: bullet model or glow plate model is missing");
     }
 
     // 弾は上限まで事前に確保し、撃つたびに確保しない
@@ -43,7 +42,6 @@ void BossBulletPool::RegisterDebugParameters() {
     // サブグループ名。ここを書き換えれば登録の全てに反映される
     const std::string kViewGroup = "View";
     const std::string kHitGroup = "Hit";
-    const std::string kScreenGroup = "Screen";
     const std::string kEffectGroup = "Effect";
 
     debugParam_ = std::make_unique<DebugParameter>(kDebugName);
@@ -58,9 +56,6 @@ void BossBulletPool::RegisterDebugParameters() {
 
     // 当たり
     debugParam_->Register("hitRadius", hitRadius_, 0, kHitGroup);
-
-    // 画面の外で消す位置（保存済みのJSONにキーがなければ、ここの初期値が使われる）
-    debugParam_->Register("screenMargin", screenMargin_, 0, kScreenGroup);
 
     // エフェクト
     debugParam_->Register("ringHeight", ringHeight_, 0, kEffectGroup);
@@ -122,7 +117,7 @@ void BossBulletPool::Deactivate(Bullet& bullet) {
     }
 }
 
-void BossBulletPool::Update(float deltaTime) {
+void BossBulletPool::Update(float deltaTime, float fieldRadius) {
     for (Bullet& bullet : bullets_) {
         if (!bullet.isActive) {
             continue;
@@ -131,12 +126,13 @@ void BossBulletPool::Update(float deltaTime) {
         bullet.position.x += bullet.velocity.x * deltaTime;
         bullet.position.z += bullet.velocity.z * deltaTime;
 
-        // 画面の外へ出たら消える（射程は持たない。自機の弾と同じ判定を使う）
-        Vector3 viewPosition = GetViewPosition(bullet);
-        if (ScreenUtility::IsOutsideScreen(*camera_, viewPosition, screenMargin_)) {
+        // フィールドの端に着いたら消える（射程は持たない。画面の外でも消さない）
+        if (bullet.position.x * bullet.position.x + bullet.position.z * bullet.position.z > fieldRadius * fieldRadius) {
             Deactivate(bullet);
             continue;
         }
+
+        Vector3 viewPosition = GetViewPosition(bullet);
 
         // 尾を弾の位置へ動かす。尾の更新（発生）はこの後なので、このフレームの位置から火の粉が出る
         if (bullet.trail != nullptr) {

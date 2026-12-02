@@ -20,7 +20,7 @@
 struct BossLaserBeam {
     Vector3 origin = { 0.0f, 0.0f, 0.0f };    // 根元（中ボスの中心。XZを使う）
     Vector3 direction = { 0.0f, 0.0f, 1.0f }; // 向き（XZ、長さ1）
-    float width = 0.8f;                       // 太さ（ワールド単位。敵一覧の値。発射中はここに時間の倍率を掛ける）
+    float width = 0.8f;                       // 太さ（ワールド単位。敵一覧の値。予告の帯の幅であり、当たりの幅でもある。発射中の見た目だけ時間の倍率を掛ける）
     float length = 20.0f;                     // 長さ（ワールド単位。根元からフィールドの端まで）
     bool isFiring = false;                    // 撃っているか（falseなら予告）
     float elapsed = 0.0f;                     // 予告か発射を始めてからの時間（秒）
@@ -33,9 +33,9 @@ struct BossLaserBeam {
 /// 中ボスのレーザーと予告の、当たりと描画とエフェクト。中ボスが毎フレーム出したレーザーだけを、そのフレームに描く。
 /// 凍った・消えた中ボスはレーザーを出さないので、予告も発射もその場で消え、付けていたエフェクトは発生を止める。
 /// EnemyManagerが所有し、EnemyContextのポインタで中ボスへ渡す。
-/// 予告は床の帯。レーザーと同じ太さの薄い帯の上に、根元から先端へ時間とともに伸びて満ちていく帯を重ねる（予告の時間で満ちたら撃つ）。帯は加算の板。
+/// 予告は床の帯。レーザーと同じ太さの薄い帯の上に、根元から先端へ時間とともに伸びて満ちていく帯を重ねる（予告の時間で満ちたら撃つ）。帯は加算の板。発射の間も、予告と同じ幅の薄い帯を床に残す（予告の帯＝当たる範囲＝発射中の床の帯）。
 /// 発射は円柱を重ねた立体。白く細い芯の円柱に、朱色の半透明の外側の円柱を重ね（どちらも加算）、外側の表面には根元から先端へ流れる模様を付ける。
-/// 高さは中ボスの体の中心あたり（beamHeight）。太く出て、細くなりながら消える（当たりの太さは外側の円柱の太さと同じ）。
+/// 高さは自機の弾と同じ（beamHeight）。見た目は予告の幅から細くなりながら消える（予告の幅を超えない）。当たりの幅は予告の幅（laserWidth）のまま固定で、細くならない。
 /// エフェクト: 予告の間は中ボスに炎が集まるチャージ、発射の間はビームに沿った火の粉と、根元と先端（フィールドの端）の炎（ビームの高さに出す）。
 /// </summary>
 class BossLaserPool {
@@ -116,7 +116,7 @@ private:
     void RegisterDebugParameters();
 
     /// <summary>
-    /// 発射の太さの倍率を求める。始めはfireWidthStart、終わりにfireWidthEndになり、終わりに近いほど速く細くなる。
+    /// 発射の見た目の太さの倍率を求める。始めはfireWidthStart（1以下に制限する）、終わりにfireWidthEndになり、終わりに近いほど速く細くなる。当たりには使わない。
     /// </summary>
     /// <param name="beam">撃っているレーザー</param>
     float CalculateFireWidthScale(const BossLaserBeam& beam) const;
@@ -158,10 +158,10 @@ private:
     uint32_t BuildBeamInstances();
 
     /// <summary>
-    /// このフレームに予告中のレーザーの帯を並べる。
+    /// このフレームの床の帯を並べる。予告中は薄い帯と満ちる帯、発射中は予告と同じ幅の薄い帯を1枚並べる。
     /// </summary>
     /// <returns>並べた帯の数</returns>
-    uint32_t BuildWarnInstances();
+    uint32_t BuildFloorInstances();
 
     /// <summary>
     /// 予告中のレーザーに、中ボスのチャージを付ける（同じ中ボスの2本目以降は付けない）。
@@ -189,13 +189,14 @@ private:
     Vector4 warnBackColor_ = { 1.0f, 0.3f, 0.08f, 0.12f }; // 満ちる前の全長の薄い帯の色
 
     // 調整値（発射）
+    Vector4 fireFloorColor_ = { 1.0f, 0.3f, 0.08f, 0.25f }; // 発射中に床へ残す帯の色（予告と同じ朱色の系統。アルファが濃さ）
     Vector4 laserColor_ = { 1.0f, 0.3f, 0.08f, 0.6f };   // 発射の外側の円柱の色（敵と同じ朱色。加算で半透明に重ねる。模様のアルファが掛かる）
     Vector4 coreColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };     // 発射の芯の円柱の色（白）
     float coreWidthRatio_ = 0.35f;                        // 発射の芯の太さ（外側の円柱の太さに対する倍率）
-    float fireWidthStart_ = 1.4f;                         // 発射の始めの太さ（敵一覧の太さに対する倍率。外側の円柱の直径。当たりも同じ）
-    float fireWidthEnd_ = 0.2f;                           // 発射の終わりの太さ（同上）
+    float fireWidthStart_ = 1.0f;                         // 発射の始めの見た目の太さ（敵一覧の太さに対する倍率。外側の円柱の直径。1を超えても1に制限する。当たりは変わらない）
+    float fireWidthEnd_ = 0.2f;                           // 発射の終わりの見た目の太さ（同上）
     float height_ = 0.3f;                                 // 予告の帯を置く高さ（床の少し上）
-    float beamHeight_ = 1.0f;                             // 発射の円柱の軸の高さ（中ボスの体の中心あたり。火の粉と根元・先端の炎もこの高さに出す）
+    float beamHeight_ = 0.5f;                             // 発射の円柱の軸の高さ（自機の弾と同じ高さ。火の粉と根元・先端の炎もこの高さに出す）
     float flowSpeed_ = 1.5f;                              // 外側の模様が根元から先端へ流れる速さ（1秒に模様を何枚分ずらすか。負なら逆向き）
     float flowRepeat_ = 6.0f;                             // 外側の模様をビームの長さ方向に何回繰り返すか（全長で同じ回数。長いビームほど模様が伸びる）
 
@@ -204,7 +205,8 @@ private:
 
     // 定数
     static constexpr uint32_t kMaxBeams = 16;             // 1フレームに出せるレーザーの上限（中ボスは同時に少数）
-    static constexpr uint32_t kLayerCount = 2;            // 予告の1本を描く板の数（薄い帯と満ちる帯）
+    static constexpr uint32_t kLayerCount = 2;            // 予告の1本を描く板の数（薄い帯と満ちる帯。発射中は1枚）
+    static constexpr float kMaxFireWidthScale = 1.0f;     // 発射の見た目の太さの倍率の上限（予告の幅を超えない）
     static constexpr float kLayerLift = 0.01f;            // 2枚目を1枚目より浮かせる高さ（重なりのちらつき防止）
     static constexpr int32_t kDamage = 1;                 // 自機に当たったときのダメージ（固定）
     static constexpr uint32_t kChargeSlotCount = 4;       // チャージを同時に付けられる中ボスの数
@@ -236,7 +238,7 @@ private:
     float flowOffset_ = 0.0f;                            // 外側の模様をずらした量（模様1枚分を1として0〜1で回す）
 
     // 描画
-    GameEngine::WorldTransforms transforms_;             // 予告の帯（1本に2枚）
+    GameEngine::WorldTransforms transforms_;             // 床の帯（予告は1本に2枚、発射中は1枚）
     GameEngine::WorldTransforms coreTransforms_;         // 発射の芯の円柱（1本に1つ）
     GameEngine::WorldTransforms outerTransforms_;        // 発射の外側の円柱（1本に1つ）
     GameEngine::Material coreMaterial_;                  // 芯の材質（白・光を使わない。色はインスタンスごとに持つ）

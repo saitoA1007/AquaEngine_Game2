@@ -67,6 +67,7 @@ void BossLaserPool::RegisterDebugParameters() {
     debugParam_->Register("beamHeight", beamHeight_, 6, kLaserGroup);
     debugParam_->Register("flowSpeed", flowSpeed_, 7, kLaserGroup);
     debugParam_->Register("flowRepeat", flowRepeat_, 8, kLaserGroup);
+    debugParam_->Register("fireFloorColor", fireFloorColor_, 9, kLaserGroup);
 
     // エフェクト
     debugParam_->Register("chargeHeight", chargeHeight_, 0, kEffectGroup);
@@ -97,9 +98,8 @@ bool BossLaserPool::Submit(const BossLaserBeam& beam, bool canHit) {
         return false;
     }
 
-    // 当たりの太さは見た目の太さと同じにする（太く出て細くなる）
-    float width = beam.width * CalculateFireWidthScale(beam);
-    if (!IsTouchingPlayer(beam, width)) {
+    // 当たりの太さは予告の帯と同じ（レーザーの太さで固定）。発射中に細くなるのは見た目だけ
+    if (!IsTouchingPlayer(beam, beam.width)) {
         return false;
     }
     damage_ = kDamage;
@@ -110,7 +110,9 @@ float BossLaserPool::CalculateFireWidthScale(const BossLaserBeam& beam) const {
     // 経過の割合を2乗して、始めは太いまま、終わりに近いほど速く細くする
     float t = (beam.duration > 0.0f) ? std::clamp(beam.elapsed / beam.duration, 0.0f, 1.0f) : 1.0f;
     float eased = t * t;
-    return (std::max)(fireWidthStart_ + (fireWidthEnd_ - fireWidthStart_) * eased, 0.0f);
+    // 始めの太さは予告の幅（1倍）を超えないよう制限する
+    float startScale = (std::min)(fireWidthStart_, kMaxFireWidthScale);
+    return (std::max)(startScale + (fireWidthEnd_ - startScale) * eased, 0.0f);
 }
 
 float BossLaserPool::CalculateWarnFill(const BossLaserBeam& beam) {
@@ -287,10 +289,15 @@ void BossLaserPool::UpdateEffects(float deltaTime) {
     }
 }
 
-uint32_t BossLaserPool::BuildWarnInstances() {
+uint32_t BossLaserPool::BuildFloorInstances() {
     uint32_t count = 0;
     for (const BossLaserBeam& beam : beams_) {
+        // 発射中は、予告と同じ幅の薄い帯を床に残す（当たる範囲を示す）
         if (beam.isFiring) {
+            WorldTransforms::TransformData& floor = transforms_.transformDatas_[count];
+            ++count;
+            floor.worldMatrix = MakeBandMatrix(beam, beam.length, beam.width, height_);
+            floor.color = fireFloorColor_;
             continue;
         }
 
@@ -313,7 +320,7 @@ uint32_t BossLaserPool::BuildBeamInstances() {
             continue;
         }
 
-        // 外側の直径は当たりの太さと同じ（太く出て細くなる）。芯はその内側に細く通す
+        // 外側の直径は見た目の太さ（予告の幅から細くなる。当たりは変わらない）。芯はその内側に細く通す
         float outerRadius = beam.width * CalculateFireWidthScale(beam) * 0.5f;
         WorldTransforms::TransformData& outer = outerTransforms_.transformDatas_[count];
         WorldTransforms::TransformData& core = coreTransforms_.transformDatas_[count];
@@ -327,10 +334,10 @@ uint32_t BossLaserPool::BuildBeamInstances() {
 }
 
 void BossLaserPool::Draw(RenderQueue* renderQueue) {
-    // 予告の帯があれば登録する
-    uint32_t warnCount = BuildWarnInstances();
-    if (warnCount > 0) {
-        renderQueue->SubmitInstancing(plateModel_, warnCount, transforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
+    // 予告と発射中の床の帯があれば登録する
+    uint32_t floorCount = BuildFloorInstances();
+    if (floorCount > 0) {
+        renderQueue->SubmitInstancing(plateModel_, floorCount, transforms_, 0.0f, BlendMode::kBlendModeAdd, nullptr, kAddPassName);
     }
 
     // 撃っているレーザーがあれば、外側（模様を流す）と芯の円柱を加算で重ねて登録する

@@ -61,7 +61,7 @@ namespace {
 }
 
 EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, uint32_t beamFlowTextureHandle, Model* glowPlateModel, ShatterEffectManager* shatterEffect,
-    const Camera* camera, EffectsManager* effectsManager)
+    const Camera* /*camera*/, EffectsManager* effectsManager)
     : shatterEffect_(shatterEffect), glowPlateModel_(glowPlateModel) {
     // 光の板がなければ描けないので例外にする
     if (glowPlateModel_ == nullptr) {
@@ -105,7 +105,7 @@ EnemyManager::EnemyManager(ModelManager* modelManager, float fieldRadius, uint32
     if (bossBulletModel == nullptr) {
         throw std::runtime_error(std::string("boss bullet model not found: ") + kBossBulletModelName);
     }
-    bossBulletPool_ = std::make_unique<BossBulletPool>(bossBulletModel, whiteTextureHandle, bulletPlateModel, bulletTextureHandle, camera, effectsManager);
+    bossBulletPool_ = std::make_unique<BossBulletPool>(bossBulletModel, whiteTextureHandle, bulletPlateModel, bulletTextureHandle, effectsManager);
 
     // 中ボスのレーザーと予告。予告は敵の弾と同じ板に、四角い帯にするため白いテクスチャを貼る。
     // 発射は円柱を重ねた立体（芯は白いテクスチャ、外側は流れる模様）。円柱のモデルが見つからなければ例外にする
@@ -348,7 +348,7 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     output.damage = (std::max)(output.damage, bulletDamage);
 
     // 中ボスの弾とレーザーも同じく、受けるダメージの最大の値にまとめる
-    bossBulletPool_->Update(deltaTime);
+    bossBulletPool_->Update(deltaTime, input.fieldRadius);
     int32_t bossBulletDamage = bossBulletPool_->HitPlayer(input.playerPosition, input.playerRadius);
     output.damage = (std::max)(output.damage, bossBulletDamage);
     output.damage = (std::max)(output.damage, bossLaserPool_->GetDamage());

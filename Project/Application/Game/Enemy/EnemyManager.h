@@ -56,7 +56,7 @@ public:
     /// <param name="beamFlowTextureHandle">中ボスのビームの外側の円柱に流す模様のテクスチャのハンドル（bossBeamFlow.png）</param>
     /// <param name="glowPlateModel">敵の光の板に使うXZ平面のモデル。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="shatterEffect">砕けた位置を伝える先。シーンが所有し、このオブジェクトより長く生存する。</param>
-    /// <param name="camera">中ボスの弾が画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
+    /// <param name="camera">今は使わない（中ボスの弾が画面の外で消えなくなったため。呼び出し側の変更を避けて引数だけ残してある）。</param>
     /// <param name="effectsManager">中ボスの攻撃のエフェクトの作成元。エンジンが所有し、このオブジェクトより長く生存する。</param>
     EnemyManager(GameEngine::ModelManager* modelManager, float fieldRadius, uint32_t bulletTextureHandle, uint32_t whiteTextureHandle, uint32_t beamFlowTextureHandle, GameEngine::Model* glowPlateModel, ShatterEffectManager* shatterEffect,
         const GameEngine::Camera* camera, GameEngine::EffectsManager* effectsManager);

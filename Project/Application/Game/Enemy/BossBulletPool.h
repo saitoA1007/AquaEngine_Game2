@@ -7,7 +7,6 @@
 #include "RenderQueue.h"
 #include "WorldTransforms.h"
 #include "DebugParameter.h"
-#include "Camera.h"
 #include "EffectsManager.h"
 #include "EffectObject.h"
 #include "Vector3.h"
@@ -19,7 +18,7 @@
 /// 雑魚の弾（EnemyBulletPool）とは別に持ち、見た目は「火の玉+尾」のモデルを進む向きへ向けて、下に光の板を敷く。
 /// 弾ごとに火の粉の尾のエフェクトを付けて動かし、自機に当たったら小さく弾けるエフェクトを出す。
 /// 全方位の発射の瞬間に中ボスから広がる炎の輪のエフェクトもここで出す（全方位の攻撃の出し先がこのクラスのため）。
-/// 弾は画面の外（screenMarginの外側）へ出るまで飛び（射程は持たない）、ダメージは1で固定。
+/// 弾はフィールドの端（半径）に着くまで飛び（射程は持たない。画面の外でも消さない）、ダメージは1で固定。
 /// 弾は敵と当たらず、自機の弾でも消えず、撃った中ボスが倒れても残る。
 /// EnemyManagerが所有し、EnemyContextのポインタで中ボスへ渡す。
 /// </summary>
@@ -32,10 +31,9 @@ public:
     /// <param name="whiteTextureHandle">弾のモデルに貼る白いテクスチャ</param>
     /// <param name="glowPlateModel">光の板に使うXZ平面のモデル（planeXZ.obj）。管理クラスが所有する。</param>
     /// <param name="glowTextureHandle">光の板の丸い絵のテクスチャ</param>
-    /// <param name="camera">画面の外かを調べるのに読むカメラ。シーンが所有し、このオブジェクトより長く生存する。</param>
     /// <param name="effectsManager">エフェクトの作成元。エンジンが所有し、このオブジェクトより長く生存する。</param>
     BossBulletPool(GameEngine::Model* bulletModel, uint32_t whiteTextureHandle, GameEngine::Model* glowPlateModel, uint32_t glowTextureHandle,
-        const GameEngine::Camera* camera, GameEngine::EffectsManager* effectsManager);
+        GameEngine::EffectsManager* effectsManager);
 
     /// <summary>
     /// 調整値に変更があれば反映する。
@@ -58,10 +56,11 @@ public:
     void PlayFireRing(const Vector3& position);
 
     /// <summary>
-    /// 弾を進め、画面の外へ出た弾を消す。尾を弾の位置へ動かし、エフェクトをゲームの時間で進める。
+    /// 弾を進め、フィールドの端（半径）に着いた弾を消す。尾を弾の位置へ動かし、エフェクトをゲームの時間で進める。
     /// </summary>
     /// <param name="deltaTime">経過時間（秒）</param>
-    void Update(float deltaTime);
+    /// <param name="fieldRadius">フィールドの半径（中心は原点）</param>
+    void Update(float deltaTime, float fieldRadius);
 
     /// <summary>
     /// 自機と重なった弾を消して弾けるエフェクトを出し、受けるダメージを返す。
@@ -131,9 +130,6 @@ private:
     // 調整値（当たり）
     float hitRadius_ = 0.25f;                          // 弾の当たりの半径
 
-    // 調整値（画面）
-    float screenMargin_ = 60.0f;                       // 画面の縁から、弾を消す位置までの距離（px。正で画面の外側へ広げる。尾が見えなくなってから消す）
-
     // 調整値（エフェクト）
     float ringHeight_ = 0.1f;                          // 全方位の発射の炎の輪を出す高さ（床の少し上）
 
@@ -152,7 +148,6 @@ private:
     // 参照（所有しない）
     GameEngine::Model* bulletModel_ = nullptr;
     GameEngine::Model* glowPlateModel_ = nullptr;
-    const GameEngine::Camera* camera_ = nullptr;       // 画面の外かを調べるカメラ
 
     // 状態
     std::vector<Bullet> bullets_;
