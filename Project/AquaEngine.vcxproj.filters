@@ -351,6 +351,9 @@
     <ClCompile Include="Application\Game\UI\ControlGuideView.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\UI\SpriteOrderAnchor.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Enemy\EnemyManager.cpp">
       <Filter>Application\Game\Enemy</Filter>
     </ClCompile>
@@ -1035,6 +1038,9 @@
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\UI\ControlGuideView.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\UI\SpriteOrderAnchor.h">
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Enemy\EnemyManager.h">

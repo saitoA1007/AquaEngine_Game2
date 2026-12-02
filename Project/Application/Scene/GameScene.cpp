@@ -3,6 +3,7 @@
 #include "ImguiManager.h"
 using namespace GameEngine;
 
+#include "Application/Game/UI/SpriteOrderAnchor.h"
 #include "PostProcess/PostEffectData.h"
 #include "FPSCounter.h"
 #include <algorithm>
@@ -270,6 +271,9 @@ void GameScene::SetUpEnvironment() {
 }
 
 void GameScene::CreateGameObjects(Model* icicleShotModel) {
+	// 2Dの描画順の目印（一番先に作る）。同じ更新順なら作った順に描くので、毎フレーム最初に透明な絵が届き、2Dの「絵→文字」の順が固定される
+	gameObjectManager_->AddObject<SpriteOrderAnchor>(whiteTextureHandle_);
+
 	// フィールド
 	field_ = gameObjectManager_->AddObject<Field>(fieldDiscModel_, rockModels_, iceCrackAlbedoTextureHandle_, iceCrackNormalTextureHandle_);
 

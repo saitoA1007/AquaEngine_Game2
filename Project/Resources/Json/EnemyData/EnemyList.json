@@ -247,7 +247,7 @@
                 "fireInterval": 1.5
             },
             "iceShardCount": 1,
-            "iceThreshold": 70.0,
+            "iceThreshold": 50.0,
             "id": "boss7",
             "kind": "BossRadial",
             "modelName": "enemyBoss.gltf",

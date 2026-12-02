@@ -88,11 +88,11 @@
             "bossId": "boss8",
             "maxEnemies": 300,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 10,
+            "spawnPerInterval": 7,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
-                "fast": 2.0,
+                "fast": 1.2000000476837158,
                 "shooter": 0.0
             }
         },
@@ -100,17 +100,17 @@
             "bossId": "boss9",
             "maxEnemies": 300,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 10,
+            "spawnPerInterval": 7,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
-                "fast": 2.0,
+                "fast": 1.2000000476837158,
                 "shooter": 0.0
             }
         },
         {
             "bossId": "bossFinal",
-            "maxEnemies": 200,
+            "maxEnemies": 300,
             "spawnInterval": 1.0,
             "spawnPerInterval": 5,
             "type": "Boss",
