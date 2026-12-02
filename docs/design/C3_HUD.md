@@ -23,6 +23,7 @@
 
 - `GameScene`がゲームオーバーの状態(`isGameOver_`)に入る。
 - ゲームを止める処理は`GameScene::UpdateTimeScale()`の1か所。条件は`IsGameStopped()`(ゲームオーバー中。強化の選択は2026-11-13になくした)で、止めるなら`FpsCounter::SetTimeScale(0)`、それ以外は1。`Initialize`とデストラクタで1に戻す。
+  - 【U3で変更(2026-12-02)】条件に`IsHitStopping()`(被弾の瞬間のヒットストップ中)を足した。ヒットストップ中は振動を止めない。[U3_PlayerShadowDamage.md](U3_PlayerShadowDamage.md)。
 - `Player::SetInputEnabled(false)`でチャージを取り消し、氷霧を出さず、入力を受け付けない。止まっている間にAを離して氷霧が出るのを防ぐ。
 - 止めている間は、`GameScene`が`PadVibration::Stop()`を呼び、`PadVibration::Update`を呼ばない。
 - `GameOverView`が「GAME OVER」を出す。待ち時間(`retryWaitTime`、既定1秒。止まらない`FpsCounter::GetDeltaTime`で数える)の後に「Aで再開」を出し、入力コマンド`Retry`(Space、パッドのA。押した瞬間)を受け付ける。`GameScene`が`isFinished_ = true`にし、フェードを挟んでGameシーンを最初からやり直す。

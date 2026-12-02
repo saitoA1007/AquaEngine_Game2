@@ -27,7 +27,7 @@
         {
             "bossId": "boss3",
             "maxEnemies": 100,
-            "spawnInterval": 0.800000011920929,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 2,
             "type": "Normal",
             "weights": {
@@ -39,7 +39,7 @@
         {
             "bossId": "boss4",
             "maxEnemies": 100,
-            "spawnInterval": 0.699999988079071,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 3,
             "type": "Normal",
             "weights": {
@@ -51,9 +51,9 @@
         {
             "bossId": "boss5",
             "maxEnemies": 150,
-            "spawnInterval": 0.699999988079071,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 4,
-            "type": "Bonus",
+            "type": "Normal",
             "weights": {
                 "chase": 1.0,
                 "fast": 1.0,
@@ -63,7 +63,7 @@
         {
             "bossId": "boss6",
             "maxEnemies": 200,
-            "spawnInterval": 0.699999988079071,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 5,
             "type": "Normal",
             "weights": {
@@ -75,7 +75,7 @@
         {
             "bossId": "boss7",
             "maxEnemies": 200,
-            "spawnInterval": 0.6000000238418579,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 5,
             "type": "Normal",
             "weights": {
@@ -87,7 +87,7 @@
         {
             "bossId": "boss8",
             "maxEnemies": 300,
-            "spawnInterval": 0.6000000238418579,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 10,
             "type": "Normal",
             "weights": {
@@ -99,9 +99,9 @@
         {
             "bossId": "boss9",
             "maxEnemies": 300,
-            "spawnInterval": 0.5,
+            "spawnInterval": 1.0,
             "spawnPerInterval": 10,
-            "type": "Bonus",
+            "type": "Normal",
             "weights": {
                 "chase": 1.0,
                 "fast": 1.0,

@@ -369,6 +369,9 @@
     <ClCompile Include="Application\Game\Player\AimMarkerView.cpp">
       <Filter>Application\Game\Player</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Player\PlayerShadowView.cpp">
+      <Filter>Application\Game\Player</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Scene\TestScene.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
@@ -1038,6 +1041,9 @@
       <Filter>Application\Game\Player</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Player\AimMarkerView.h">
+      <Filter>Application\Game\Player</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Player\PlayerShadowView.h">
       <Filter>Application\Game\Player</Filter>
     </ClInclude>
     <ClInclude Include="Application\Scene\TestScene.h">

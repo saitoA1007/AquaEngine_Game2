@@ -242,16 +242,16 @@
             "contactDamage": 1,
             "displayName": "Boss 7 (Radial)",
             "extras": {
-                "bulletCount": 14.0,
-                "bulletSpeed": 5.5,
-                "fireInterval": 2.200000047683716
+                "bulletCount": 16.0,
+                "bulletSpeed": 7.0,
+                "fireInterval": 1.5
             },
             "iceShardCount": 1,
-            "iceThreshold": 12.0,
+            "iceThreshold": 70.0,
             "id": "boss7",
             "kind": "BossRadial",
             "modelName": "enemyBoss.gltf",
-            "moveSpeed": 1.5,
+            "moveSpeed": 1.0,
             "poolSize": 1,
             "radius": 1.0,
             "visualScale": 1.0
@@ -267,20 +267,20 @@
             "contactDamage": 1,
             "displayName": "Boss 8 (Laser)",
             "extras": {
-                "attackInterval": 2.4000000953674316,
-                "chargeTime": 1.0,
-                "fireTime": 0.6000000238418579,
+                "attackInterval": 2.0,
+                "chargeTime": 1.2999999523162842,
+                "fireTime": 1.0,
                 "keepDistance": 8.0,
-                "laserAngleDeg": 30.0,
-                "laserCount": 1.0,
-                "laserWidth": 0.800000011920929
+                "laserAngleDeg": 45.0,
+                "laserCount": 8.0,
+                "laserWidth": 1.600000023841858
             },
             "iceShardCount": 1,
-            "iceThreshold": 13.0,
+            "iceThreshold": 100.0,
             "id": "boss8",
             "kind": "BossLaser",
             "modelName": "enemyBoss.gltf",
-            "moveSpeed": 1.5,
+            "moveSpeed": 1.0,
             "poolSize": 1,
             "radius": 1.0,
             "visualScale": 1.0
@@ -296,16 +296,16 @@
             "contactDamage": 1,
             "displayName": "Boss 9 (Radial)",
             "extras": {
-                "bulletCount": 16.0,
-                "bulletSpeed": 6.0,
+                "bulletCount": 32.0,
+                "bulletSpeed": 8.0,
                 "fireInterval": 2.0
             },
             "iceShardCount": 1,
-            "iceThreshold": 14.0,
+            "iceThreshold": 130.0,
             "id": "boss9",
             "kind": "BossRadial",
             "modelName": "enemyBoss.gltf",
-            "moveSpeed": 1.5,
+            "moveSpeed": 0.800000011920929,
             "poolSize": 1,
             "radius": 1.0,
             "visualScale": 1.0

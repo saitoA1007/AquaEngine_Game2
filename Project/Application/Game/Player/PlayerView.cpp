@@ -59,11 +59,19 @@ void PlayerView::RegisterDebugParameters() {
     debugParam_->Register("coreColor", coreColor_, 0, kColorGroup);
     debugParam_->Register("frameColor", frameColor_, 1, kColorGroup);
 
+    // 被弾の閃光
+    const std::string kFlashGroup = "Flash";
+    debugParam_->Register("flashColor", flashColor_, 0, kFlashGroup);
+    debugParam_->Register("flashTime", flashTime_, 1, kFlashGroup);
+
     debugParam_->Apply();
 }
 
 void PlayerView::Update(float deltaTime, float chargeRatio, bool isChainActive, const Vector2& aimDirection) {
     debugParam_->ApplyIfDirty();
+
+    // 閃光の残り時間を進めてから色を決める
+    UpdateFlash(deltaTime);
     ApplyColors();
 
     UpdateFacing(deltaTime, aimDirection);
@@ -124,7 +132,25 @@ void PlayerView::UpdatePulse(float deltaTime) {
     pulseMultiplier_ = 1.0f + (pulseScale_ - 1.0f) * std::sin(kPi * progress);
 }
 
+void PlayerView::PlayFlash() {
+    flashTimer_ = (std::max)(flashTime_, 0.0f);
+
+    // 被弾はUpdateの後に起きるため、すぐに色を変えてその瞬間から白く描く
+    ApplyColors();
+}
+
+void PlayerView::UpdateFlash(float deltaTime) {
+    flashTimer_ = (std::max)(flashTimer_ - deltaTime, 0.0f);
+}
+
 void PlayerView::ApplyColors() {
+    // 閃光の間は、核と枠をまとめて閃光の色にする
+    if (IsFlashing()) {
+        core_.materialData_->color = flashColor_;
+        frameA_.materialData_->color = flashColor_;
+        frameB_.materialData_->color = flashColor_;
+        return;
+    }
     core_.materialData_->color = coreColor_;
     frameA_.materialData_->color = frameColor_;
     frameB_.materialData_->color = frameColor_;

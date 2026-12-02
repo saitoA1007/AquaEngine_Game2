@@ -13,6 +13,7 @@
 #include "Application/Game/Field/Field.h"
 #include "Application/Game/Player/PlayerView.h"
 #include "Application/Game/Player/AimMarkerView.h"
+#include "Application/Game/Player/PlayerShadowView.h"
 
 /// <summary>
 /// プレイヤー。移動、フィールド内への制限、狙いの向きの決定、照準の表示、弾の発射の指示を行う。
@@ -94,7 +95,7 @@ public:
     bool IsInvincible() const { return invincibleTimer_ > 0.0f; }
 
     /// <summary>
-    /// ダメージを受ける。無敵時間中は何もしない。受けたら無敵時間を始める。
+    /// ダメージを受ける。無敵時間中は何もしない。受けたら無敵時間を始め、自機を一瞬白く光らせる。
     /// </summary>
     /// <param name="damage">減らすHP</param>
     /// <returns>実際にHPが減ったらtrue。無敵時間中やダメージ0ならfalse</returns>
@@ -185,6 +186,11 @@ private:
     void DrawAimMarker();
 
     /// <summary>
+    /// 当たり判定と同じ大きさの丸影を、自機の真下の地面に描く。点滅中やゲームの終わりでも消さない。
+    /// </summary>
+    void DrawShadow();
+
+    /// <summary>
     /// 自機の見た目の状態を進める。
     /// </summary>
     void UpdatePlayerView(float deltaTime);
@@ -237,6 +243,7 @@ private:
     // 描画
     PlayerView playerView_;   // 自機の見た目（浮いた核と回る枠）。差し替え可能
     AimMarkerView aimMarkerView_; // 照準マークの見た目
+    PlayerShadowView shadowView_; // 当たり判定を示す丸影の見た目
 
     // 調整値の機能
     std::unique_ptr<GameEngine::DebugParameter> debugParam_;

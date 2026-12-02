@@ -18,6 +18,9 @@ struct PlayerViewAssets {
     GameEngine::Model* frame = nullptr; // 核を囲む六角形の枠（hpFrame.gltf。輪はXY平面にある）
     GameEngine::Model* aimPlate = nullptr; // 照準マークの板（planeXZ.obj）
     uint32_t aimTextureHandle = 0;         // 照準マークの丸い絵
+    GameEngine::Model* shadowPlate = nullptr; // 丸影の板（planeXZ.obj）
+    uint32_t shadowDiscTextureHandle = 0;     // 丸影の暗い円の絵（PlayerShadowDisc.png）
+    uint32_t shadowRingTextureHandle = 0;     // 丸影の水色の輪の絵（PlayerShadowRing.png）
 };
 
 /// <summary>
@@ -47,6 +50,16 @@ public:
     /// 氷霧を出した瞬間に呼ぶ。核と枠をまとめて一瞬大きくして戻す。
     /// </summary>
     void PlayPulse();
+
+    /// <summary>
+    /// 被弾した瞬間に呼ぶ。核と枠を閃光の色（白）にし、閃光の時間が過ぎたら元の色へ戻す。
+    /// </summary>
+    void PlayFlash();
+
+    /// <summary>
+    /// 閃光の色で描いている間かを返す。Playerはこの間、点滅で自機を消さない。
+    /// </summary>
+    bool IsFlashing() const { return flashTimer_ > 0.0f; }
 
     /// <summary>
     /// 核と枠2つを描画キューへ登録する。浮かせる高さはここで足し、位置そのものは変えない。
@@ -84,6 +97,11 @@ private:
     void UpdatePulse(float deltaTime);
 
     /// <summary>
+    /// 被弾の閃光の残り時間を減らす。
+    /// </summary>
+    void UpdateFlash(float deltaTime);
+
+    /// <summary>
     /// 描画の行列を作り、核と枠へ書き込む。
     /// </summary>
     /// <param name="position">自機の位置</param>
@@ -99,7 +117,7 @@ private:
     static Matrix4x4 MakeFrameMatrix(float scale, float spinAngle, float offset);
 
     /// <summary>
-    /// 核と枠の色を、調整値から材質へ書き込む。
+    /// 核と枠の色を、調整値から材質へ書き込む。閃光の間は閃光の色にする。
     /// </summary>
     void ApplyColors();
 
@@ -130,6 +148,10 @@ private:
     Vector4 coreColor_ = { 0.4f, 0.8f, 1.0f, 1.0f };  // 核の色（水色。仮）
     Vector4 frameColor_ = { 0.4f, 0.8f, 1.0f, 1.0f }; // 枠の色（水色。仮）
 
+    // 調整値（被弾の閃光）
+    Vector4 flashColor_ = { 1.0f, 1.0f, 1.0f, 1.0f }; // 閃光の間の核と枠の色（白）
+    float flashTime_ = 0.1f;                           // 閃光の長さ（秒。ゲームの時間で進む）（仮）
+
     // 定数
     static constexpr float kTwoPi = 6.2831853f;       // 回転角を巻き戻す周期（ラジアン）
     static constexpr float kPi = 3.1415927f;          // 拡縮の山の形（sin）と、向きの差を-π〜πに巻くのに使う
@@ -142,6 +164,7 @@ private:
     float spinScale_ = 1.0f;           // 今の回転の速さの倍率（目標へ滑らかに近づく）
     float pulseTimer_ = 0.0f;          // 拡縮の残り時間（秒）。0なら出ていない
     float pulseMultiplier_ = 1.0f;     // 今の拡縮の倍率（核と枠に共通）
+    float flashTimer_ = 0.0f;          // 閃光の残り時間（秒）。0なら出ていない
 
     // 描画（核と枠2つ。モデルのコンポーネントは別々）
     GameEngine::ModelComponent core_;

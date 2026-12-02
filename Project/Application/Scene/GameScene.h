@@ -121,6 +121,9 @@ private: // ゲームの状態
 	// ゲームが終わって（ゲームオーバーかクリア）、終わりの表示中か。Initializeで戻す
 	bool isGameEnded_ = false;
 
+	// ヒットストップの残り時間（秒。止まらない時間で減る）。0より大きい間はゲームの世界を止める。Initializeで戻す
+	float hitStopTimer_ = 0.0f;
+
 	// シーンを終えたあとに進む先のシーン名。終わりの表示で選ばれた行き先で決まる
 	std::string nextSceneName_ = kGameSceneName;
 
@@ -145,6 +148,9 @@ private: // 定数
 	inline static constexpr std::array<const char*, Field::kRockKinds> kRockModelNames = { "iceRockA.gltf", "iceRockB.gltf", "iceRockC.gltf" };
 	// 氷の結晶のモデル名（Resources/Models/FieldCrystal）
 	inline static constexpr std::array<const char*, FieldScenery::kCrystalKinds> kCrystalModelNames = { "iceCrystalA.gltf", "iceCrystalB.gltf", "iceCrystalC.gltf", "iceCrystalD.gltf" };
+	// 自機の丸影の、暗い円と水色の輪の画像の名前（Resources/Textures/Player。白一色で形はアルファ）
+	inline static const char* kPlayerShadowDiscName = "PlayerShadowDisc.png";
+	inline static const char* kPlayerShadowRingName = "PlayerShadowRing.png";
 
 	// 遷移先のシーン名（SetUpScenes.hの登録名）
 	inline static const char* kGameSceneName = "Game";
@@ -156,6 +162,10 @@ private: // 調整値
 	float lightIntensity_ = 0.9f;
 	Vector3 lightDirection_ = { -0.3f, -1.0f, 0.4f };
 	Vector4 lightColor_ = { 0.8f, 0.95f, 1.0f, 1.0f }; // 少し緑がかった月光
+
+	// 被弾の反応
+	float hitStopTime_ = 0.08f;       // 被弾の瞬間に世界を止める時間（秒。止まらない時間で数える）（仮）
+	float damageShardRadius_ = 0.5f;  // 被弾で飛ばす氷の欠片が収まる球の半径（ワールド単位）（仮）
 
 	// 調整値の機能
 	std::unique_ptr<GameEngine::DebugParameter> debugParam_;
@@ -200,6 +210,11 @@ private:
 	void StepEnemies();
 
 	/// <summary>
+	/// 実際にHPが減った瞬間の反応を出す。HPの核が砕ける表示、振動、氷の欠片、画面の揺れ、ヒットストップ。
+	/// </summary>
+	void PlayDamageReaction();
+
+	/// <summary>
 	/// 自機の弾を進めて敵へ当てる。敵の更新後に呼ぶ。
 	/// </summary>
 	void StepPlayerShots();
@@ -215,8 +230,18 @@ private:
 	bool IsGameStopped() const;
 
 	/// <summary>
+	/// ヒットストップ中かを返す。ゲームオーバーの止め方（IsGameStopped）とは別に扱い、振動は止めない。
+	/// </summary>
+	bool IsHitStopping() const;
+
+	/// <summary>
+	/// ヒットストップの残り時間を、止まらない時間で減らす。Updateの最初に呼ぶ。
+	/// </summary>
+	void UpdateHitStop();
+
+	/// <summary>
 	/// ゲームのタイムスケールを決める。FpsCounter::SetTimeScaleを呼ぶのはこの関数だけにする。
-	/// 止めているとき（IsGameStopped）は0、それ以外は1。
+	/// 止めているとき（IsGameStopped）とヒットストップ中（IsHitStopping）は0、それ以外は1。
 	/// </summary>
 	void UpdateTimeScale();
 

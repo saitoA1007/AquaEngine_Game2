@@ -5,6 +5,7 @@ using namespace GameEngine;
 
 #include "PostProcess/PostEffectData.h"
 #include "FPSCounter.h"
+#include <algorithm>
 #include <cassert>
 
 GameScene::~GameScene() {
@@ -45,12 +46,16 @@ void GameScene::Initialize() {
 	// ゲームオブジェクトを生成する
 	CreateGameObjects(icicleShotModel_);
 
-	// 前回のリセット時にゲームオーバーで止まっていても、タイムスケールを1へ戻す
+	// 前回のリセット時にゲームオーバーやヒットストップで止まっていても、タイムスケールを1へ戻す
+	hitStopTimer_ = 0.0f;
 	UpdateTimeScale();
 }
 
 void GameScene::Update() {
 	debugParam_->ApplyIfDirty();
+
+	// ヒットストップの残り時間を止まらない時間で進める（このフレームの被弾で始まった分は減らさない）
+	UpdateHitStop();
 
 	// ライトの調整値を反映する
 	UpdateLight();
@@ -163,6 +168,11 @@ void GameScene::LoadAssets() {
 	playerViewAssets_.aimPlate = planeXZModel_;
 	playerViewAssets_.aimTextureHandle = enemyBulletTextureHandle_;
 
+	// 丸影は同じ板に、暗い円と水色の輪の絵を貼る（Resources/Textures/Player）
+	playerViewAssets_.shadowPlate = planeXZModel_;
+	playerViewAssets_.shadowDiscTextureHandle = textureManager_->GetHandleByName(kPlayerShadowDiscName);
+	playerViewAssets_.shadowRingTextureHandle = textureManager_->GetHandleByName(kPlayerShadowRingName);
+
 	// 取得できなかったモデルがないか確認する
 	assert(fieldDiscModel_ != nullptr);
 	assert(icicleShotModel_ != nullptr);
@@ -178,6 +188,8 @@ void GameScene::LoadAssets() {
 	assert(comboBurstTextureHandle_ != 0);
 	assert(enemyBulletTextureHandle_ != 0);
 	assert(skyboxTextureHandle_ != 0);
+	assert(playerViewAssets_.shadowDiscTextureHandle != 0);
+	assert(playerViewAssets_.shadowRingTextureHandle != 0);
 }
 
 void GameScene::LoadControlGuideTextures() {
@@ -204,6 +216,7 @@ void GameScene::RegisterDebugParameters() {
 	// サブグループ名。ここを書き換えれば登録の全てに反映される
 	const std::string kLightGroup = "Light";
 	const std::string kPlayerStatsGroup = "PlayerStats";
+	const std::string kHitReactionGroup = "HitReaction";
 
 	debugParam_ = std::make_unique<DebugParameter>("GameScene");
 
@@ -214,6 +227,10 @@ void GameScene::RegisterDebugParameters() {
 
 	// プレイヤーの固定の値
 	debugParam_->Register("moveSpeed", playerStats_.moveSpeed, 0, kPlayerStatsGroup);
+
+	// 被弾の反応
+	debugParam_->Register("hitStopTime", hitStopTime_, 0, kHitReactionGroup);
+	debugParam_->Register("shardRadius", damageShardRadius_, 1, kHitReactionGroup);
 
 	debugParam_->Apply();
 }
@@ -313,9 +330,18 @@ bool GameScene::IsGameStopped() const {
 	return isGameEnded_;
 }
 
+bool GameScene::IsHitStopping() const {
+	return hitStopTimer_ > 0.0f;
+}
+
+void GameScene::UpdateHitStop() {
+	hitStopTimer_ = (std::max)(hitStopTimer_ - FpsCounter::GetDeltaTime(), 0.0f);
+}
+
 void GameScene::UpdateTimeScale() {
-	// 止めている間はゲームの世界を止める。UIの動きは止まらない時間で進む
-	FpsCounter::SetTimeScale(IsGameStopped() ? 0.0f : 1.0f);
+	// 止めている間とヒットストップの間はゲームの世界を止める。UIの動きは止まらない時間で進む
+	bool isStopped = IsGameStopped() || IsHitStopping();
+	FpsCounter::SetTimeScale(isStopped ? 0.0f : 1.0f);
 }
 
 void GameScene::CheckGameEnd() {
@@ -392,10 +418,22 @@ void GameScene::StepEnemies() {
 
 	// 結果をプレイヤーへ反映する。実際にHPが減ったときだけ、被弾の演出と振動を出す
 	if (player_->TakeDamage(output.damage)) {
-		gameHud_->PlayDamage();
-		padVibration_->PlayDamage();
+		PlayDamageReaction();
 	}
 	player_->ApplyPushback(output.pushback);
+}
+
+void GameScene::PlayDamageReaction() {
+	// HPの核が砕ける表示と振動（自機の閃光はPlayer::TakeDamageが出す）
+	gameHud_->PlayDamage();
+	padVibration_->PlayDamage();
+
+	// 自機の位置で、敵が割れるのと同じ氷の欠片を飛ばす
+	shatterEffect_->Spawn(player_->GetPosition(), damageShardRadius_);
+
+	// 画面を揺らし、世界を一瞬止める。どちらも止まらない時間で進む
+	gameCamera_->StartShake();
+	hitStopTimer_ = (std::max)(hitStopTime_, 0.0f);
 }
 
 void GameScene::UpdateLight() {

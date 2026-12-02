@@ -11,7 +11,8 @@ using namespace GameEngine;
 
 Player::Player(const PlayerViewAssets& viewAssets, InputCommand* inputCommand, const Field* field, const PlayerStats* stats, const Camera* camera)
     : inputCommand_(inputCommand), field_(field), stats_(stats), camera_(camera), playerView_(viewAssets),
-    aimMarkerView_(viewAssets.aimPlate, viewAssets.aimTextureHandle) {
+    aimMarkerView_(viewAssets.aimPlate, viewAssets.aimTextureHandle),
+    shadowView_(viewAssets.shadowPlate, viewAssets.shadowDiscTextureHandle, viewAssets.shadowRingTextureHandle) {
 
     RegisterDebugParameters();
 
@@ -125,6 +126,7 @@ Vector3 Player::GetMoveDirection() const {
 void Player::Update() {
     debugParam_->ApplyIfDirty();
     aimMarkerView_.ApplyDebugParameters();
+    shadowView_.ApplyDebugParameters();
 
     // 無敵時間を進める
     invincibleTimer_ = (std::max)(invincibleTimer_ - FpsCounter::GetGameDeltaTime(), 0.0f);
@@ -282,6 +284,9 @@ bool Player::TakeDamage(int32_t damage) {
 
     hp_ = (std::max)(hp_ - damage, 0);
     invincibleTimer_ = invincibleTime_;
+
+    // 実際にHPが減った瞬間だけ、自機を白く光らせる
+    playerView_.PlayFlash();
     return true;
 }
 
@@ -313,12 +318,19 @@ void Player::DrawAimMarker() {
     aimMarkerView_.Draw(renderQueue_, point);
 }
 
+void Player::DrawShadow() {
+    // 当たり判定の位置を見失わないよう、点滅やゲームの終わりに関係なく、判定の半径で描く
+    shadowView_.Draw(renderQueue_, position_, radius_);
+}
+
 void Player::Draw() {
-    // 照準は自機の点滅に合わせて消さない
+    // 丸影と照準は自機の点滅に合わせて消さない
+    DrawShadow();
     DrawAimMarker();
 
-    // 無敵時間中は、点滅の間隔ごとに自機の描画を飛ばす（経過時間の奇数番目の間隔だけ描かない）
-    if (IsInvincible()) {
+    // 無敵時間中は、点滅の間隔ごとに自機の描画を飛ばす（経過時間の奇数番目の間隔だけ描かない）。
+    // 被弾の閃光の間は白が見えるよう消さず、点滅は閃光の後から始める
+    if (IsInvincible() && !playerView_.IsFlashing()) {
         float elapsed = invincibleTime_ - invincibleTimer_;
         int32_t blinkIndex = static_cast<int32_t>(elapsed / (std::max)(blinkInterval_, 0.01f));
         if (blinkIndex % 2 == 1) {
