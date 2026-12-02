@@ -526,6 +526,7 @@ void EnemyManager::UpdateMotions(float deltaTime) {
             }
 
             // 出現し直した個体は始め直す。同時に出た敵がそろって動かないよう、回る角度と揺れの位相を枠の番号でずらす（乱数は使わない）。
+            // 回る角度のずらしは回る行（速さ0でない行）だけに効く。回らない行の向きには足さない（MakeBodyMatrix）
             // 転がりはずらさず0から始める（転がる速さを0にしたとき、傾かずに向きが読めるように）
             EnemyMotionState& state = pool.motions[slot];
             if (state.serial != enemy.GetSerial()) {
@@ -873,8 +874,11 @@ Matrix4x4 EnemyManager::MakeBodyMatrix(const Enemy& enemy, size_t poolIndex, siz
     float height = scale * (1.0f + param.bobAmount * std::sin(state.bobPhase));
     Vector3 position = { enemy.GetPosition().x, height, enemy.GetPosition().z };
 
+    // 回らない行（速さ0）は、出現時のずらしが向きに残らないよう回る角度を足さない（矢じりが移動の向きを指すように）
+    float spinAngle = (param.spinSpeed != 0.0f) ? state.spinAngle : 0.0f;
+
     // 前後の軸（モデルのZ）で転がしてから、移動の向きと回る角度でY軸まわりに回す（向きは従来と同じ関数で作る）
-    Matrix4x4 facing = Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, enemy.GetFacingYaw() + state.spinAngle, 0.0f }, { 1.0f, 1.0f, 1.0f });
+    Matrix4x4 facing = Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, enemy.GetFacingYaw() + spinAngle, 0.0f }, { 1.0f, 1.0f, 1.0f });
     return Matrix4x4::MakeScaleMatrix({ scale, height, scale }) * Matrix4x4::MakeRotateZMatrix(state.rollAngle) * facing;
 }
 
