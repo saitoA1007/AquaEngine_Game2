@@ -578,6 +578,32 @@ void EnemyManager::CollectTargets(const Vector3& center, float radius, std::vect
     }
 }
 
+void EnemyManager::CollectOffscreenBossTargets(const Vector3& center, float radius, std::vector<EnemyTarget>& out) {
+    out.clear();
+
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        if (!EnemyDefinitionIO::IsBossKind(definitions_[poolIndex].kind)) {
+            continue;
+        }
+
+        for (const std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
+            // 使用中で、凍っていないボスだけが対象（凍ったボスを割るのは画面の中だけ）
+            if (!enemy->IsActive() || enemy->IsFrozen()) {
+                continue;
+            }
+
+            float dx = enemy->GetPosition().x - center.x;
+            float dz = enemy->GetPosition().z - center.z;
+            float reach = radius + enemy->GetRadius();
+            if (dx * dx + dz * dz > reach * reach) {
+                continue;
+            }
+
+            out.push_back({ enemy.get(), enemy->GetSerial() });
+        }
+    }
+}
+
 bool EnemyManager::GetTargetPosition(const EnemyTarget& target, Vector3& position) const {
     // 倒された、または再利用されて別の敵になっていれば無効
     if (target.enemy == nullptr || !target.enemy->IsActive() || target.enemy->GetSerial() != target.serial) {

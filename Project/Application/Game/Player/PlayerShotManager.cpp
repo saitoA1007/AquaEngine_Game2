@@ -81,6 +81,7 @@ void PlayerShotManager::RegisterDebugParameters() {
 
     // 画面の外で消す位置
     debugParam_->Register("screenMargin", screenMargin_, 0, kScreenGroup);
+    debugParam_->Register("splitOffscreenMargin", splitOffscreenMargin_, 1, kScreenGroup);
 
     debugParam_->Apply();
 }
@@ -117,6 +118,7 @@ void PlayerShotManager::Launch(const Vector3& position, const Vector2& direction
     shot->isDeflected = false;
     shot->deflectElapsed = 0.0f;
     shot->age = 0.0f;
+    shot->isOffscreen = false;
     shot->isActive = true;
 }
 
@@ -179,12 +181,24 @@ void PlayerShotManager::MoveShot(Shot& shot, float deltaTime, float fieldRadius)
         return;
     }
 
-    // 画面の外へ出たら消える（見えない敵に当たらないよう、当たりの判定の前に消す）。弾の高さの位置で調べる。
+    // 画面の外へ出たら、分裂弾は残す距離の内側だけ画面の外として残し、それ以外は消す（見えない敵に当たらないよう、当たりの判定の前に決める）。弾の高さの位置で調べる。
     // GameScene::Updateではカメラの追従が弾の後なので、ここで読むのは前のフレームの行列になり、追従の1フレーム分だけずれる
     Vector3 viewPosition = { shot.position.x, kShotHeight, shot.position.z };
-    if (ScreenUtility::IsOutsideScreen(*camera_, viewPosition, screenMargin_)) {
-        shot.isActive = false;
+    shot.isOffscreen = false;
+    if (!ScreenUtility::IsOutsideScreen(*camera_, viewPosition, screenMargin_)) {
+        return;
     }
+
+    // 自機の弾と、残す距離が画面の外の余白以下のときは、画面の外で消す
+    if (!IsSplitShot(shot) || splitOffscreenMargin_ <= screenMargin_) {
+        shot.isActive = false;
+        return;
+    }
+    if (ScreenUtility::IsOutsideScreen(*camera_, viewPosition, splitOffscreenMargin_)) {
+        shot.isActive = false;
+        return;
+    }
+    shot.isOffscreen = true;
 }
 
 void PlayerShotManager::MoveDeflectedShot(Shot& shot, float deltaTime) const {
@@ -232,10 +246,24 @@ float PlayerShotManager::CalculateBirthScale(const Shot& shot) const {
 }
 
 void PlayerShotManager::HitEnemy(Shot& shot) {
+    // 画面の外の弾は、凍っていない中ボス・大ボスだけを調べる（雑魚と凍ったボスはすり抜ける）。画面の中は全部の敵を調べる
     // XZ平面の円どうしで、弾と重なる敵を集める
-    enemyManager_->CollectTargets(shot.position, hitRadius_, targets_);
+    if (shot.isOffscreen) {
+        enemyManager_->CollectOffscreenBossTargets(shot.position, hitRadius_, targets_);
+    } else {
+        enemyManager_->CollectTargets(shot.position, hitRadius_, targets_);
+    }
 
     // 1発が当たるのは1体だけ。重なった中で、いちばん近い敵を選ぶ
+    const EnemyTarget* nearest = SelectNearestTarget(shot);
+    if (nearest == nullptr) {
+        return;
+    }
+
+    ApplyHit(shot, *nearest);
+}
+
+const EnemyTarget* PlayerShotManager::SelectNearestTarget(const Shot& shot) const {
     const EnemyTarget* nearest = nullptr;
     float nearestDistance = (std::numeric_limits<float>::max)();
     for (const EnemyTarget& target : targets_) {
@@ -252,13 +280,13 @@ void PlayerShotManager::HitEnemy(Shot& shot) {
             nearest = &target;
         }
     }
-    if (nearest == nullptr) {
-        return;
-    }
+    return nearest;
+}
 
+void PlayerShotManager::ApplyHit(Shot& shot, const EnemyTarget& target) {
     Vector3 enemyPosition;
     // 弾の位置も渡す（中ボスに弾かれたとき、当たった所に六角形の盾を出すのに使う）
-    ShotHitResult result = enemyManager_->ApplyShotHit(*nearest, shot.chainId, shot.generation, shot.position, enemyPosition);
+    ShotHitResult result = enemyManager_->ApplyShotHit(target, shot.chainId, shot.generation, shot.position, enemyPosition);
     if (result == ShotHitResult::kNone) {
         return;
     }

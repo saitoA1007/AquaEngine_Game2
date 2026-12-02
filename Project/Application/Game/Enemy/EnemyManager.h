@@ -117,6 +117,15 @@ public:
     void CollectTargets(const Vector3& center, float radius, std::vector<EnemyTarget>& out);
 
     /// <summary>
+    /// 円の範囲と重なる、凍っていない中ボス・大ボス（種類がBoss…）だけを集める。画面の外の分裂弾の当たりに使う。
+    /// 雑魚と凍っているボスは入れない。グリッドは使わず、ボスの行だけを調べる。
+    /// </summary>
+    /// <param name="center">円の中心（XZを使う）</param>
+    /// <param name="radius">円の半径</param>
+    /// <param name="out">結果。呼び出しのたびに空にしてから入れる</param>
+    void CollectOffscreenBossTargets(const Vector3& center, float radius, std::vector<EnemyTarget>& out);
+
+    /// <summary>
     /// 標的が今も同じ敵として生きているかを確かめ、その現在位置を返す。
     /// </summary>
     /// <param name="target">確かめる標的</param>

@@ -21,6 +21,7 @@
 /// 凍っていない中ボスに自機の弾（段数0）が当たると、弾は消えずに跳ね返り、当たった向きと反対へ短く飛んで回りながら縮んで消える。
 /// 跳ね返った弾は当たりを調べない。当たった所の六角形の盾はEnemyManagerが出す（弾の位置を渡す）。分裂も命中の通知もしない（分裂弾でしか凍りが進まない）。
 /// 画面の外（screenMarginの外側）へ出た弾は消し、当たりの判定もしない（中ボスの弾と同じScreenUtilityの判定を使う）。
+/// ただし分裂弾だけは、画面の縁からsplitOffscreenMarginまでは消さずに残し、凍っていない中ボス・大ボスにだけ当たる（雑魚と凍ったボスにはすり抜ける。割るのは画面の中だけ）。
 /// 分裂弾（段数1以上）は自機の弾と見分けられるよう、白く光り、後ろに光の筋を引き、出た瞬間に大きく光る（調整値のサブグループSplit）。
 /// 敵の弾とは当たらない。当たりの判定はUpdateShotsで行い、IGameObject::Updateでは行わない（GameSceneからの手動呼び出しとの重複を避ける）。
 /// </summary>
@@ -91,6 +92,7 @@ private:
         bool isDeflected = false;                // 中ボスに弾かれて跳ね返っているか（当たりを調べない）
         float deflectElapsed = 0.0f;             // 跳ね返ってからの時間（秒）
         float age = 0.0f;                        // 出てからの時間（秒。ゲームの時間で進める）
+        bool isOffscreen = false;                // 画面の外（screenMarginの外）に残っている分裂弾か（凍っていないボスにだけ当たる）
         bool isActive = false;                   // 飛んでいるか
     };
 
@@ -124,7 +126,7 @@ private:
     void Launch(const Vector3& position, const Vector2& direction, float speed, float range, uint32_t chainId, uint32_t generation);
 
     /// <summary>
-    /// 弾を1フレーム分進める。射程を使い切るか、フィールドの外か画面の外へ出たら消す。
+    /// 弾を1フレーム分進める。射程を使い切るか、フィールドの外へ出たら消す。画面の外へ出たら、分裂弾はsplitOffscreenMarginの内側なら画面の外の状態で残し、それ以外は消す。
     /// </summary>
     void MoveShot(Shot& shot, float deltaTime, float fieldRadius) const;
 
@@ -157,8 +159,20 @@ private:
 
     /// <summary>
     /// 弾と重なる敵がいれば、いちばん近い1体に当てて弾を消す。割れた場合は分裂の予約を残す。
+    /// 画面の外の弾は、凍っていない中ボス・大ボスだけを候補にする。
     /// </summary>
     void HitEnemy(Shot& shot);
+
+    /// <summary>
+    /// 弾と重なる当たりの候補（targets_）から、いちばん近い1体を選ぶ。
+    /// </summary>
+    /// <returns>候補がなければnullptr</returns>
+    const EnemyTarget* SelectNearestTarget(const Shot& shot) const;
+
+    /// <summary>
+    /// 選んだ敵へ弾を当てた結果を処理する（跳ね返り、弾の消滅、分裂の予約、命中の通知）。
+    /// </summary>
+    void ApplyHit(Shot& shot, const EnemyTarget& target);
 
     /// <summary>
     /// 予約した分裂を行う。
@@ -240,6 +254,7 @@ private:
 
     // 調整値（画面）
     float screenMargin_ = 0.0f;     // 画面の縁から、弾を消す位置までの距離（px。正で画面の外側へ広げる）
+    float splitOffscreenMargin_ = 320.0f; // 分裂弾を画面の縁から残す距離（px。screenMargin以下なら画面の外ですぐ消す）
 
     // 調整値（つらら）
     float scale_ = 1.0f;                            // つららのモデルに掛ける倍率（1で長さ0.5）
