@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 #include "IScene.h"
 
 // エンジン機能をインクルード
@@ -14,6 +15,7 @@
 #include "Application/Game/Effect/ShatterEffectManager.h"
 #include "Application/Game/Effect/SplitFlashEffect.h"
 #include "Application/Game/Effect/PlayerHealEffect.h"
+#include "Application/Game/Effect/PhaseShockwaveEffect.h"
 #include "Application/Game/Item/ItemManager.h"
 #include "Application/Game/Player/PlayerShotManager.h"
 #include "Application/Game/Player/PadVibration.h"
@@ -101,6 +103,7 @@ private: // アセット
 	ControlGuideTextures controlGuideTextures_; // 操作方法のパネルの画像（Resources/Textures/UI/ControlGuide）
 	uint32_t bossMarkerFaceTextureHandle_ = 0; // 中ボスの目印の面の画像（Resources/Textures/UI/BossMarker）
 	uint32_t bossMarkerRimTextureHandle_ = 0;  // 中ボスの目印の縁の画像（Resources/Textures/UI/BossMarker）
+	std::vector<uint32_t> phaseShardTextureHandles_; // フェーズの表示が割れるときの氷のかけらの画像（Resources/Textures/UI/PhaseBanner）
 
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
@@ -125,6 +128,7 @@ private: // ゲームの状態
 	BossMarkerView* bossMarkerView_ = nullptr;     // 中ボスの目印と画面の端の矢印
 	PhaseBannerView* phaseBannerView_ = nullptr;   // 「PHASE n / 10」の表示
 	PlayerHealEffect* playerHealEffect_ = nullptr; // 自機の周りの回復のエフェクト
+	PhaseShockwaveEffect* phaseShockwaveEffect_ = nullptr; // フェーズの表示と同時に出す、自機の足元の衝撃波
 
 	// ゲームが終わって（ゲームオーバーかクリア）、終わりの表示中か。Initializeで戻す
 	bool isGameEnded_ = false;
@@ -162,6 +166,8 @@ private: // 定数
 	// 中ボスの目印の、面と縁の画像の名前（Resources/Textures/UI/BossMarker。白一色で形はアルファ）
 	inline static const char* kBossMarkerFaceName = "BossMarkerFace.png";
 	inline static const char* kBossMarkerRimName = "BossMarkerRim.png";
+	// フェーズの表示が割れるときの、氷のかけらの画像の名前（Resources/Textures/UI/PhaseBanner。白一色で形はアルファ）
+	inline static constexpr std::array<const char*, 4> kPhaseShardNames = { "PhaseShard01.png", "PhaseShard02.png", "PhaseShard03.png", "PhaseShard04.png" };
 
 	// 中ボス（大ボスを除く）を倒したときに戻すHP（仕様で1に決めた値）
 	static constexpr int32_t kBossHealAmount = 1;

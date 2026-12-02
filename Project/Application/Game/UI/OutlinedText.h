@@ -45,6 +45,11 @@ public:
     void SetFontSize(float fontSize);
 
     /// <summary>
+    /// 字の間を設定する（em単位。0で標準、0.1で1文字の10%分広がる）。GetSizeの幅にも反映される。
+    /// </summary>
+    void SetLetterSpacing(float letterSpacing);
+
+    /// <summary>
     /// 縁と影を含めない、文字全体の大きさ（px）。SetFontSizeの後で正しい値になる。
     /// </summary>
     Vector2 GetSize() const { return body_->GetSize(); }

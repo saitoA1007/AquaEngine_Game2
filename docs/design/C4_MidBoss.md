@@ -435,3 +435,92 @@ C4と同じ作り方(Blender 5.1.2をCLIで`--background --factory-startup`実�
 
 - ゲーム内での見た目・動き・タイミングはすべて未確認(Debug x64のビルドまで)。特に、スプライトの回転の向き(端の矢印の向き)はエンジンの行列から計算で決めただけで、画面では見ていない。
 - 回復の粒の`Circle`の形が、どの面(XZかXY)に広がるかは確かめていない。
+
+## C4d-2 フェーズの表示と中ボスの目印の見た目の作り直し
+
+2026-12-02にユーザーが確定。C4dを遊んで、仕組み(出る時、案内の位置)はそのままにし、フェーズの表示と目印・端の矢印の見た目だけを作り直した。
+
+### ユーザーの言葉(C4d-2)
+
+- 「仕組み自体はよさそう。フェーズ表示の見た目と矢印の見た目が微妙すぎる」
+- 「フェーズ表示の見た目は、出し方と見た目がダサいかな。エフェクト使って無理やりカッコよく見せるくらいで良い気がする。」
+- 「矢印はちょっと見ずらいかな。小さいのが主な原因で、色が背景と似すぎなのもありそう。でもプレイヤー色に似せるのは正しいからあまり変えたくない。」
+- 選んだ案: フェーズの表示は「氷が砕ける文字+足元の衝撃波」、目印は「太く大きく+白い縁+光の輪」。確定: 「確定」。
+
+### 確定した設計(C4d-2)
+
+- **フェーズの表示の組み方**: 1行をやめ、上に小さく「PHASE」、真ん中に大きく数字、数字の右下に小さく「/ 10」。最後のフェーズは、上に小さく「FINAL」、真ん中に大きく「PHASE」(分母は出さない)。文字は白、縁は紺(`OutlinedText`)。後ろの水色の破裂(`ComboBurst.png`)は残す。
+- **出方**: 「PHASE」「FINAL」は字の間が広い状態から詰まりながら止まる(エンジンの`Text::SetLetterSpacing`を使い、1つの文字列のまま字の間を変える。詰まる間に薄い所から濃くなる)。大きな文字(数字、最後は「PHASE」)は大きく弾んで止まる(ease out back)。分母は大きな文字と一緒に弾む。最後のフェーズの大きな「PHASE」は、弾みと字の間の詰まりの両方を行う(実装子の判断)。
+- **消え方**: とどまる時間(`holdTime`)を過ぎた瞬間に文字を消し、文字のあった範囲(上の小さな文字の上端から大きな文字の下端まで)のどこかから、氷のかけらの2Dの絵を範囲の中心から外へ飛ばす。かけらは回りながら、だんだん遅くなり(消えるときに速さ0)、縮みながら薄れる。色は水色と白を交互に。乱数はシード固定(`std::mt19937`、シード20261202)。後ろの破裂は割れたときの大きさのまま`fadeTime`で薄れる。
+- **足元の衝撃波**: 文字が出た瞬間(待ち時間が過ぎたとき)に、`PhaseBannerView`が`GameScene`から渡された関数を呼び、自機の位置を中心に衝撃波のエフェクトを出す。水色の輪が床を広がり、少し遅れて白い細い輪が追い、水色〜白の粒と白い氷のかけらが舞い上がる。輪は床から`height`(0.05。U3の丸影の0.02より上)に出す。出した位置にとどまり、自機には付いていかない。
+- **目印と端の矢印**: 絵を太くし(つらら核の太さの半径を絵の上で0.55→0.85。モデルは変えない)、縁の帯を6→11px、稜線を2.5→4pxにした(画像は名前のまま作り直した)。大きさは56→84px(約1.5倍)。面は水色のまま、縁を暗い紺から白へ。後ろに水色の半透明のぼやけた光の輪(`circle.png`。敵の光の板と同じ)を敷き、大きさと濃さを同じ周期でゆっくり変える。頭の上と画面の端の両方に出す。光の輪は丸いので回さない。2Dの`Sprite`は加算できないので通常の半透明。
+- 変えないこと: 出る時(ゲームの始まり、中ボスを倒して進んだとき。大ボスと`JumpToPhase`では出さない)、`bannerDelay`、`holdTime`、ゲームの終わりに隠すこと、目印の位置・揺れ・避ける四角・弾んで出る動き。カメラの揺れ・ヒットストップは使わない(U3の持ち分)。
+
+### 実装の構造(C4d-2)
+
+| 所 | 内容 |
+| --- | --- |
+| `OutlinedText::SetLetterSpacing` | 影・縁・本体の`Text`へ字の間を渡す(足した) |
+| `PhaseBannerView` | 文字を`label_`(上の小さな文字)、`big_`(大きな文字)、`total_`(分母)の3つの`OutlinedText`に分けた。かけらは最大32個の`Sprite`を先に作る。`SetAppearCallback`で文字が出た瞬間に呼ぶ関数を受け取る。コンストラクタでかけらの画像のハンドルを受け取る |
+| 新`PhaseShockwaveEffect`(`Application/Game/Effect/`) | 足元の衝撃波。`EffectPool`(2つ)でエフェクト`PhaseShockwave`を作る。アセットがなければログを1回出して何も出さない。`Play(足元の位置)` |
+| `BossMarkerView` | 光の輪の`Sprite`を足し、光の輪・面・縁の順に描く。コンストラクタで光の輪の画像(`circle.png`)のハンドルを受け取る |
+| `GameScene` | かけらの画像4枚を取得して`PhaseBannerView`へ渡す。`PhaseShockwaveEffect`を作り、`Show`より先に`SetAppearCallback`で「自機の位置で衝撃波を出す」関数を渡す。目印へ`circle.png`を渡す |
+
+### 画像とエフェクト(C4d-2)
+
+- 目印の画像(作り直し。128×128): `Resources/Textures/UI/BossMarker/BossMarkerFace.png`、`BossMarkerRim.png`。共有フォルダの`c4d-assets/build_boss_marker_c4d2.py`で作った(C4dのスクリプトの太さ・縁・稜線の幅だけを変えた。プレビューは`boss_marker_c4d2_preview.png`。白い縁と光の輪を重ねた見本)。
+- かけらの画像(新しく足した。白一色で形はアルファ。64×64): `Resources/Textures/UI/PhaseBanner/PhaseShard01.png`〜`PhaseShard04.png`。尖った凸多角形(細長い4角、3角、5角、4角)で、面は濃さ0.7、縁の帯3pxと1本の割れ筋は濃さ1。共有フォルダの`c4d-assets/build_phase_shards.py`(Blender 5.1のCLI。形は決め打ちの座標で、乱数は使わない)で作った。プレビューは`phase_shards_preview.png`。名前が`Project/Resources`全体で重ならないことを確かめた。
+- エフェクト(新しく足しただけ。既存の`BossRadialRingWave`と`PlayerHealDot`を型にして、`c4d-assets/build_phase_shockwave_json.py`で作った):
+  - `Resources/Json/Effects/PhaseShockwave.json`: Burstのトラック4本。水色の輪(0秒)、白い輪(0.06秒)、粒28個(0秒)、かけら10個(0.03秒)。
+  - `Resources/Json/GameData/PhaseShockwaveRing.json`: 水色(0.4, 0.8, 1.0)の`Ring_01.png`を`planeXZ.obj`で床に寝かせ、大きさ0.6→7.0、0.6秒、加算、薄れる。
+  - `PhaseShockwaveRingWhite.json`: 白の同じ輪、0.4→5.0、0.45秒。
+  - `PhaseShockwaveGrain.json`: `circle.png`のビルボード。水色〜白、半径0.8の円周から、上へ2.0〜4.5、横へ±1.4、0.6〜1.0秒、加算、薄れて縮む。
+  - `PhaseShockwaveFlake.json`: `PhaseShard01.png`のビルボード。白→水色、大きさ0.3、上へ2.5〜5.0、横へ±1.0、0.7〜1.1秒。
+  - 回転の放出(`RotateEmit`)は既存のアセットに書式の例がなかったので使っていない。
+
+### 調整値(`DebugParameter`、C4d-2で足した・変えたもの)
+
+| 所 | 値(初期値) | 意味 |
+| --- | --- | --- |
+| `PhaseBannerView` / `Time` | `popTime`(0.35)、`popOvershoot`(2.5)、`spreadTime`(0.45)、`holdTime`(1.5)、`fadeTime`(0.4) | 大きな文字が弾む時間と大きさ、字の間が詰まるまで、割れるまで、割れた後に破裂が消えるまで |
+| `PhaseBannerView` / `Layout` | `center`(640, 250)、`numberFontSize`(128)、`finalFontSize`(100)、`labelFontSize`(34)、`totalFontSize`(40)、`labelOffsetRatio`(0.62)、`totalOffsetRatio`(0.06, 0.26)、`letterSpacing`(0.25)、`spreadSpacing`(1.4) | 大きな文字の中心、各文字の大きさ(px)、上の文字の高さと分母のずれ(大きな文字の大きさに対する割合)、止まったときの字の間と出始めに足す字の間(em) |
+| `PhaseBannerView` / `Look` | `burstSizeRatio`(1.5, 2.2)、`textColor`、`outlineColor`、`shadowColor`、`burstColor`、`outlineRatio`(0.06)、`shadowRatio`(0.06, 0.06) | 破裂の大きさ(横は大きな文字と分母の幅、縦は大きな文字の大きさに対する割合)、色 |
+| `PhaseBannerView` / `Shard` | `shardCount`(14)、`shardSpeed`(280, 620)、`shardSize`(26, 54)、`shardSpin`(9)、`shardLifeTime`(0.75)、`shardEndScale`(0.5)、`shardColorA`(水色)、`shardColorB`(白) | かけらの数(最大32)、飛び始めの速さ(px/秒)、一辺(px)、回る速さの最大(ラジアン/秒)、消えるまで、消えるときの大きさの倍率、色 |
+| `PhaseShockwaveEffect` | `height`(0.05) | 輪を出す高さ(床から) |
+| `BossMarkerView` / `Overhead` | `iconSize`(56→84)、`rimColor`(紺→白) | 初期値を変えた |
+| `BossMarkerView` / `Edge` | `edgeIconSize`(56→84) | 初期値を変えた |
+| `BossMarkerView` / `Glow` | `glowSizeRatio`(1.5)、`glowPulseScale`(0.15)、`glowPulseAlpha`(0.15)、`glowPulseSpeed`(3.5)、`glowColor`(0.4, 0.8, 1.0, 0.45) | 光の輪の直径(絵の一辺に対する割合)、脈で変わる大きさの幅と濃さの幅、脈の速さ(ラジアン/秒)、色 |
+
+- `PhaseBannerView`の`Look`にあった`center`と`fontSize`は`Layout`へ移し、`fontSize`は`numberFontSize`などに分けた。`PhaseBannerView`と`BossMarkerView`の保存済みのJSONはまだないので、新しい初期値がそのまま使われる。`GameData/`の既存の保存値は変えていない。
+
+### 回復の粒を大きく、多く、長くした(C4d-2の追加)
+
+- ユーザーの言葉: 「プレイヤーの回復にいま演出がなくて、回復していることが伝わりません。あまり重要な情報じゃないので強調しすぎる必要はありませんが、何かしらリアクションは出したいです」「HP+1とは出したくないんだよね。粒を大きくしていったん対処しよう。」
+- コードは変えず、C4dで足した`PlayerHeal`のアセットの値だけを変えた。色(水色と白)、加算、ビルボードは変えていない。
+
+| 値 | 前 | 後 |
+| --- | --- | --- |
+| `PlayerHealDot`の大きさ(`Scale`) | 0.16 | 0.35 |
+| `PlayerHealDot`の数(`SpawnMaxCount`、`PlayerHeal.json`のTrack0の`MaxNum`) | 20 | 32 |
+| `PlayerHealDot`の出る範囲の半径(`ShapeEmit`の`_radius`) | 0.45 | 0.8 |
+| `PlayerHealDot`の昇る速さ(`VelocityEmit`のy) | 1.0〜2.4 | 0.6〜1.6(xとzは±0.35のまま) |
+| `PlayerHealDot`の消えるまで(`LifeTime`、`MinLifeTime`〜`MaxLifeTime`) | 0.6〜0.95 | 1.0〜1.6 |
+| `PlayerHealGlint`の大きさ | 0.11 | 0.22 |
+| `PlayerHealGlint`の消えるまで | 0.45〜0.75 | 0.75〜1.25(水色の粒と同じ約1.68倍) |
+
+- トラックの`Duration`(1秒)は変えていない。エンジンの`EffectObject`は、発生が終わって粒がすべて消えるまで再生を続けるので、長く残る粒が途中で切れることはない(`EffectObject::Update`で確かめた)。
+
+### 確かめること(C4d-2、人間)
+
+- フェーズの文字の組み方と大きさ。字の間が詰まる出方と、数字の弾み。
+- 消えるときのかけらの飛び散り方(数、速さ、回り方、色)。
+- 足元の衝撃波と粒の見え方・大きさ・高さ。丸影と重ならないか。
+- 「FINAL PHASE」の見え方。
+- 目印と端の矢印が見やすくなったか(大きさ、白い縁、光の輪の脈打ち)。
+- 多数の敵がいるときの重さ。
+- HPが減っているときに中ボスを倒して、回復の粒に気付けるか。
+
+### 未確認のこと(C4d-2)
+
+- ゲーム内での見た目・動き・タイミングはすべて未確認(Debug x64のビルドまで)。特に、フォントの字の高さに対する文字の箱(行の高さ)の位置関係を見ていないので、上の小さな文字と分母の位置は画面で合わせる必要がある。
+- 衝撃波の輪の大きさ(`planeXZ.obj`の板の大きさに対する倍率)と、かけらの画像がエフェクトのテクスチャとして名前で引けるかは、画面で見ていない。

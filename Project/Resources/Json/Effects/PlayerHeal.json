@@ -5,7 +5,7 @@
         {
             "Duration": 1,
             "EmitMode": "Burst",
-            "MaxNum": 20,
+            "MaxNum": 32,
             "ModelName": "plane.obj",
             "Name": "Track0",
             "Offset": [

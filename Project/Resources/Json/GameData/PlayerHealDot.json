@@ -28,16 +28,16 @@
                     0,
                     0
                 ],
-                "LifeTime": 0.95,
+                "LifeTime": 1.6,
                 "Rotate": [
                     0,
                     0,
                     0
                 ],
                 "Scale": [
-                    0.16,
-                    0.16,
-                    0.16
+                    0.35,
+                    0.35,
+                    0.35
                 ]
             },
             "DirectionEmit": {
@@ -49,8 +49,8 @@
             "IsLoop": false,
             "LifeTimeEmit": {
                 "Enable": true,
-                "MaxLifeTime": 0.95,
-                "MinLifeTime": 0.6
+                "MaxLifeTime": 1.6,
+                "MinLifeTime": 1.0
             },
             "RotateEmit": {
                 "Enable": false
@@ -71,12 +71,12 @@
                         1
                     ],
                     "_emitFromShell": false,
-                    "_radius": 0.45
+                    "_radius": 0.8
                 }
             },
             "SpawnCoolTime": 0,
             "SpawnDistance": 0.5,
-            "SpawnMaxCount": 20,
+            "SpawnMaxCount": 32,
             "TextureEmit": {
                 "Enable": true,
                 "Texture": {
@@ -88,12 +88,12 @@
                 "RangeVelocity": {
                     "_Max": [
                         0.35,
-                        2.4,
+                        1.6,
                         0.35
                     ],
                     "_Min": [
                         -0.35,
-                        1,
+                        0.6,
                         -0.35
                     ]
                 }

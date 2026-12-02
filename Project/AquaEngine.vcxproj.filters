@@ -363,6 +363,9 @@
     <ClCompile Include="Application\Game\Effect\PlayerHealEffect.cpp">
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Effect\PhaseShockwaveEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Effect\EffectPool.cpp">
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
@@ -1044,6 +1047,9 @@
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\PlayerHealEffect.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\PhaseShockwaveEffect.h">
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\EffectPool.h">

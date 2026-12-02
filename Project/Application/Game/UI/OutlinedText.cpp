@@ -25,6 +25,15 @@ void OutlinedText::SetFontSize(float fontSize) {
     body_->scale_ = { fontSize, fontSize };
 }
 
+void OutlinedText::SetLetterSpacing(float letterSpacing) {
+    // 呼ぶたびに文字を組み直す。動きの間は毎フレーム呼ぶので、短い文字列だけに使う
+    shadow_->SetLetterSpacing(letterSpacing);
+    for (std::unique_ptr<Text>& outline : outlines_) {
+        outline->SetLetterSpacing(letterSpacing);
+    }
+    body_->SetLetterSpacing(letterSpacing);
+}
+
 void OutlinedText::SetAnchor(const Vector2& anchor) {
     shadow_->anchorPoint_ = anchor;
     for (std::unique_ptr<Text>& outline : outlines_) {

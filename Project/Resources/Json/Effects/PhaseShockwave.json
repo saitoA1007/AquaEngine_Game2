@@ -1,0 +1,62 @@
+{
+    "Duration": 0.2,
+    "IsLoop": false,
+    "Tracks": [
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 1,
+            "ModelName": "planeXZ.obj",
+            "Name": "Track0",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "PhaseShockwaveRing",
+            "StartTime": 0.0
+        },
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 1,
+            "ModelName": "planeXZ.obj",
+            "Name": "Track1",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "PhaseShockwaveRingWhite",
+            "StartTime": 0.06
+        },
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 28,
+            "ModelName": "plane.obj",
+            "Name": "Track2",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "PhaseShockwaveGrain",
+            "StartTime": 0.0
+        },
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 10,
+            "ModelName": "plane.obj",
+            "Name": "Track3",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "PhaseShockwaveFlake",
+            "StartTime": 0.03
+        }
+    ]
+}

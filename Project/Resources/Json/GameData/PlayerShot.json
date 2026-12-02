@@ -1,5 +1,10 @@
 {
     "PlayerShot": {
+        "Deflect": {
+            "deflectDistance": 1.2000000476837158,
+            "deflectSpinSpeed": 20.0,
+            "deflectTime": 0.3499999940395355
+        },
         "Flight": {
             "isSplitDoubling": false,
             "maxFanAngleDeg": 90.0,
@@ -15,7 +20,29 @@
         },
         "SceneName": "Game",
         "Screen": {
-            "screenMargin": 40.0
+            "screenMargin": 40.0,
+            "splitOffscreenMargin": 4000.0
+        },
+        "Split": {
+            "birthScale": 2.0,
+            "birthTime": 0.11999999731779099,
+            "splitColor": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+            ],
+            "splitGlowBackOffset": 0.75,
+            "splitGlowColor": [
+                1.0,
+                1.0,
+                1.0,
+                0.8999999761581421
+            ],
+            "splitGlowSize": [
+                0.3499999940395355,
+                2.4000000953674316
+            ]
         },
         "View": {
             "color": [

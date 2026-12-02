@@ -162,6 +162,12 @@ void GameScene::LoadAssets() {
 	bossMarkerFaceTextureHandle_ = textureManager_->GetHandleByName(kBossMarkerFaceName);
 	bossMarkerRimTextureHandle_ = textureManager_->GetHandleByName(kBossMarkerRimName);
 
+	// フェーズの表示が割れるときの氷のかけらの画像を取得する（Resources/Textures/UI/PhaseBanner）
+	phaseShardTextureHandles_.clear();
+	for (const char* name : kPhaseShardNames) {
+		phaseShardTextureHandles_.push_back(textureManager_->GetHandleByName(name));
+	}
+
 	// HPアイコン（3D）のモデルを取得する。破片モデルは核を8個に分けたもの（_cellの破壊グループが1つ）
 	hpHudModels_.frame = modelManager_->GetNameByModel("hpFrame.gltf");
 	hpHudModels_.core = modelManager_->GetNameByModel("hpCore.gltf");
@@ -199,6 +205,9 @@ void GameScene::LoadAssets() {
 	assert(playerViewAssets_.shadowRingTextureHandle != 0);
 	assert(bossMarkerFaceTextureHandle_ != 0);
 	assert(bossMarkerRimTextureHandle_ != 0);
+	for (uint32_t handle : phaseShardTextureHandles_) {
+		assert(handle != 0);
+	}
 }
 
 void GameScene::LoadControlGuideTextures() {
@@ -279,6 +288,9 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 中ボスを倒して回復したときの、自機の周りの粒（PlayerHeal。アセットがなければ何も出さない）
 	playerHealEffect_ = gameObjectManager_->AddObject<PlayerHealEffect>(effectsManager_);
 
+	// フェーズの表示と同時に、自機の足元に出す衝撃波（PhaseShockwave。アセットがなければ何も出さない）
+	phaseShockwaveEffect_ = gameObjectManager_->AddObject<PhaseShockwaveEffect>(effectsManager_);
+
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う。中ボスの弾のモデルとレーザーの帯は白いテクスチャを使う。
 	// 中ボスの弾が画面の外かはゲームのカメラで調べ、中ボスの攻撃のエフェクトはエンジンのEffectのアセットから作る（アセットがなければ何も出さない）。中ボスのビームの外側には流れる模様を貼る
 	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, whiteTextureHandle_, bossBeamFlowTextureHandle_, planeXZModel_, shatterEffect_,
@@ -326,9 +338,12 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 右下の操作方法のパネル（ゲーム中は常に出し、終わったら隠す）
 	controlGuideView_ = gameObjectManager_->AddObject<ControlGuideView>(fontManager_, controlGuideTextures_);
 
-	// 中ボスの目印（画面の外なら端の矢印）と、フェーズの表示。始まりに「PHASE 1 / 10」を出す
-	bossMarkerView_ = gameObjectManager_->AddObject<BossMarkerView>(gameCamera_->GetCamera(), bossMarkerFaceTextureHandle_, bossMarkerRimTextureHandle_);
-	phaseBannerView_ = gameObjectManager_->AddObject<PhaseBannerView>(fontManager_, comboBurstTextureHandle_);
+	// 中ボスの目印（画面の外なら端の矢印）。後ろの光の輪は敵の弾と同じ丸い絵を使う
+	bossMarkerView_ = gameObjectManager_->AddObject<BossMarkerView>(gameCamera_->GetCamera(), bossMarkerFaceTextureHandle_, bossMarkerRimTextureHandle_, enemyBulletTextureHandle_);
+
+	// フェーズの表示。文字が出た瞬間に自機の足元へ衝撃波を出す（関数はShowより先に渡す）。始まりに「PHASE 1 / 10」を出す
+	phaseBannerView_ = gameObjectManager_->AddObject<PhaseBannerView>(fontManager_, comboBurstTextureHandle_, phaseShardTextureHandles_);
+	phaseBannerView_->SetAppearCallback([this]() { phaseShockwaveEffect_->Play(player_->GetPosition()); });
 	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), 0.0f);
 
 

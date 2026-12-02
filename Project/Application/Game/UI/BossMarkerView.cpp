@@ -10,14 +10,16 @@
 #include <string>
 using namespace GameEngine;
 
-BossMarkerView::BossMarkerView(const Camera* camera, uint32_t faceTextureHandle, uint32_t rimTextureHandle) : camera_(camera) {
+BossMarkerView::BossMarkerView(const Camera* camera, uint32_t faceTextureHandle, uint32_t rimTextureHandle, uint32_t glowTextureHandle) : camera_(camera) {
     if (camera_ == nullptr) {
         throw std::runtime_error("BossMarkerView: camera is null");
     }
 
     RegisterDebugParameters();
 
-    // 面と縁は同じ大きさ・同じ中心で重ねる。色はUpdateで掛ける
+    // 光の輪・面・縁は同じ中心で重ねる。色はUpdateで掛ける
+    glow_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f }, glowColor_);
+    glow_->textureHandle_ = glowTextureHandle;
     face_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f }, faceColor_);
     face_->textureHandle_ = faceTextureHandle;
     rim_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f }, rimColor_);
@@ -28,6 +30,7 @@ void BossMarkerView::RegisterDebugParameters() {
     debugParam_ = std::make_unique<DebugParameter>(kDebugName);
     RegisterOverheadParameters();
     RegisterEdgeParameters();
+    RegisterGlowParameters();
     debugParam_->Apply();
 }
 
@@ -54,6 +57,16 @@ void BossMarkerView::RegisterEdgeParameters() {
     debugParam_->Register("panelAvoidMin", panelAvoidMin_, 4, kEdgeGroup);
 }
 
+void BossMarkerView::RegisterGlowParameters() {
+    const std::string kGlowGroup = "Glow";
+
+    debugParam_->Register("glowSizeRatio", glowSizeRatio_, 0, kGlowGroup);
+    debugParam_->Register("glowPulseScale", glowPulseScale_, 1, kGlowGroup);
+    debugParam_->Register("glowPulseAlpha", glowPulseAlpha_, 2, kGlowGroup);
+    debugParam_->Register("glowPulseSpeed", glowPulseSpeed_, 3, kGlowGroup);
+    debugParam_->Register("glowColor", glowColor_, 4, kGlowGroup);
+}
+
 void BossMarkerView::SetTarget(bool hasTarget, const Vector3& position, float visualScale) {
     // いなかった中ボスが出たら、弾んで出る演出を始める
     if (hasTarget && !hasTarget_) {
@@ -72,11 +85,12 @@ void BossMarkerView::Update() {
         return;
     }
 
-    // 弾みと揺れをゲームの時間で進める。揺れの位相は大きくなりすぎないよう1周で戻す
+    // 弾みと揺れと脈をゲームの時間で進める。位相は大きくなりすぎないよう1周で戻す
     constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
     float deltaTime = FpsCounter::GetGameDeltaTime();
     popTimer_ += deltaTime;
     bobPhase_ = std::fmod(bobPhase_ + bobSpeed_ * deltaTime, kTwoPi);
+    glowPhase_ = std::fmod(glowPhase_ + glowPulseSpeed_ * deltaTime, kTwoPi);
 }
 
 void BossMarkerView::PlaceMarker() {
@@ -172,6 +186,15 @@ Vector2 BossMarkerView::PushOutOfRect(const Vector2& point, const ScreenRect& re
 }
 
 void BossMarkerView::PlaceSprites(const Vector2& center, float size, float angle) {
+    // 光の輪は丸いので回さず、脈に合わせて大きさと濃さを同時に変える
+    float pulse = std::sin(glowPhase_);
+    float glowSize = size * glowSizeRatio_ * (1.0f + glowPulseScale_ * pulse);
+    float glowAlpha = (std::clamp)(glowColor_.w + glowPulseAlpha_ * pulse, 0.0f, 1.0f);
+    glow_->position_ = center;
+    glow_->size_ = { glowSize, glowSize };
+    glow_->color_ = { glowColor_.x, glowColor_.y, glowColor_.z, glowAlpha };
+    glow_->Update();
+
     face_->position_ = center;
     face_->size_ = { size, size };
     face_->rotate_ = angle;
@@ -193,7 +216,8 @@ void BossMarkerView::Draw() {
     // カメラはシーンの更新の最後に動くので、描く直前の最新のカメラと中ボスの位置で置く
     PlaceMarker();
 
-    // 縁は面より上に描かれる（エンジンの保証ではなく、現在の描画の順）
+    // 光の輪、面、縁の順に上へ重なる（エンジンの保証ではなく、現在の描画の順）
+    renderQueue_->SubmitSprite(glow_.get());
     renderQueue_->SubmitSprite(face_.get());
     renderQueue_->SubmitSprite(rim_.get());
 }
