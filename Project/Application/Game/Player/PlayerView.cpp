@@ -64,6 +64,14 @@ void PlayerView::RegisterDebugParameters() {
     debugParam_->Register("flashColor", flashColor_, 0, kFlashGroup);
     debugParam_->Register("flashTime", flashTime_, 1, kFlashGroup);
 
+    // 開始のワンクッションの出現
+    const std::string kAppearGroup = "Appear";
+    debugParam_->Register("appearDelay", appearDelay_, 0, kAppearGroup);
+    debugParam_->Register("appearTime", appearTime_, 1, kAppearGroup);
+    debugParam_->Register("appearOvershoot", appearOvershoot_, 2, kAppearGroup);
+    debugParam_->Register("appearSpinScale", appearSpinScale_, 3, kAppearGroup);
+    debugParam_->Register("appearSpinTime", appearSpinTime_, 4, kAppearGroup);
+
     debugParam_->Apply();
 }
 
@@ -76,10 +84,14 @@ void PlayerView::Update(float deltaTime, float chargeRatio, bool isChainActive, 
 
     UpdateFacing(deltaTime, aimDirection);
 
-    // 回転の速さを目標へ近づけてから、枠を回す
+    // 出現の大きさと回転の倍率を先に決める
+    UpdateAppear(deltaTime);
+
+    // 回転の速さを目標へ近づけてから、枠を回す（出現の間は速く回す）
     UpdateSpinSpeed(deltaTime, chargeRatio, isChainActive);
-    angleA_ = std::fmod(angleA_ + spinSpeedA_ * spinScale_ * deltaTime, kTwoPi);
-    angleB_ = std::fmod(angleB_ + spinSpeedB_ * spinScale_ * deltaTime, kTwoPi);
+    float spin = spinScale_ * appearSpinMultiplier_;
+    angleA_ = std::fmod(angleA_ + spinSpeedA_ * spin * deltaTime, kTwoPi);
+    angleB_ = std::fmod(angleB_ + spinSpeedB_ * spin * deltaTime, kTwoPi);
 
     UpdatePulse(deltaTime);
 }
@@ -143,6 +155,41 @@ void PlayerView::UpdateFlash(float deltaTime) {
     flashTimer_ = (std::max)(flashTimer_ - deltaTime, 0.0f);
 }
 
+void PlayerView::PlayAppear() {
+    isAppearing_ = true;
+    appearTimer_ = 0.0f;
+
+    // 最初の描画から大きさ0にする（Updateより先に描かれても見えないように）
+    appearScale_ = 0.0f;
+    appearSpinMultiplier_ = appearSpinScale_;
+}
+
+void PlayerView::UpdateAppear(float deltaTime) {
+    if (!isAppearing_) {
+        appearScale_ = 1.0f;
+        appearSpinMultiplier_ = 1.0f;
+        return;
+    }
+    appearTimer_ += deltaTime;
+
+    // 大きさ: 待ち時間の後、ease out backで0から1を越えて1へ戻る
+    float scaleT = (std::clamp)((appearTimer_ - appearDelay_) / (std::max)(appearTime_, 0.01f), 0.0f, 1.0f);
+    float u = scaleT - 1.0f;
+    appearScale_ = 1.0f + (appearOvershoot_ + 1.0f) * u * u * u + appearOvershoot_ * u * u;
+
+    // 回転の速さ: 速い倍率から、ease out cubicで1へ落ち着く
+    float spinT = (std::clamp)(appearTimer_ / (std::max)(appearSpinTime_, 0.01f), 0.0f, 1.0f);
+    float v = 1.0f - spinT;
+    appearSpinMultiplier_ = 1.0f + (appearSpinScale_ - 1.0f) * v * v * v;
+
+    // 大きさも回転も落ち着いたら終える
+    if (scaleT >= 1.0f && spinT >= 1.0f) {
+        isAppearing_ = false;
+        appearScale_ = 1.0f;
+        appearSpinMultiplier_ = 1.0f;
+    }
+}
+
 void PlayerView::ApplyColors() {
     // 閃光の間は、核と枠をまとめて閃光の色にする
     if (IsFlashing()) {
@@ -161,7 +208,7 @@ void PlayerView::ApplyTransforms(const Vector3& position) {
     Vector3 center = { position.x, position.y + liftHeight_, position.z };
     Matrix4x4 move = Matrix4x4::MakeTranslateMatrix(center);
     Matrix4x4 facing = Matrix4x4::MakeRotateYMatrix(facingAngle_);
-    float baseScale = viewScale_ * pulseMultiplier_;
+    float baseScale = viewScale_ * pulseMultiplier_ * appearScale_;
 
     // 核は狙いの向きへ向けるだけで、揺らさない（行列は左から順に適用される）
     core_.worldTransform_.SetWorldMatrix(Matrix4x4::MakeScaleMatrix({ baseScale, baseScale, baseScale }) * facing * move);
@@ -177,6 +224,12 @@ Matrix4x4 PlayerView::MakeFrameMatrix(float scale, float spinAngle, float offset
 }
 
 void PlayerView::Draw(RenderQueue* renderQueue, const Vector3& position) {
+    // 出現の前（大きさ0）は描かない。大きさ0の行列をレイトレーシングへ渡さないため
+    constexpr float kMinVisibleScale = 0.001f;
+    if (appearScale_ < kMinVisibleScale) {
+        return;
+    }
+
     ApplyTransforms(position);
 
     core_.DrawRaytracing(renderQueue);

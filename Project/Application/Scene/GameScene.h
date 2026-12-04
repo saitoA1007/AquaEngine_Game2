@@ -11,6 +11,7 @@
 #include "Application/Game/Player/Player.h"
 #include "Application/Game/Field/Field.h"
 #include "Application/Game/Field/FieldScenery.h"
+#include "Application/Game/Field/FieldAssetNames.h"
 #include "Application/Game/Enemy/EnemyManager.h"
 #include "Application/Game/Effect/ShatterEffectManager.h"
 #include "Application/Game/Effect/SplitFlashEffect.h"
@@ -27,6 +28,8 @@
 #include "Application/Game/UI/InputDeviceTracker.h"
 #include "Application/Game/UI/BossMarkerView.h"
 #include "Application/Game/UI/PhaseBannerView.h"
+#include "Application/Game/UI/SceneCurtainView.h"
+#include "Application/Scene/DefeatSequence.h"
 
 class GameScene : public GameEngine::IScene {
 public:
@@ -104,6 +107,7 @@ private: // アセット
 	uint32_t bossMarkerFaceTextureHandle_ = 0; // 中ボスの目印の面の画像（Resources/Textures/UI/BossMarker）
 	uint32_t bossMarkerRimTextureHandle_ = 0;  // 中ボスの目印の縁の画像（Resources/Textures/UI/BossMarker）
 	std::vector<uint32_t> phaseShardTextureHandles_; // フェーズの表示が割れるときの氷のかけらの画像（Resources/Textures/UI/PhaseBanner）
+	SceneCurtainTextures curtainTextures_; // 氷の幕の画像（Resources/Textures/UI/Curtain）
 
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
@@ -129,15 +133,25 @@ private: // ゲームの状態
 	PhaseBannerView* phaseBannerView_ = nullptr;   // 「PHASE n / 10」の表示
 	PlayerHealEffect* playerHealEffect_ = nullptr; // 自機の周りの回復のエフェクト
 	PhaseShockwaveEffect* phaseShockwaveEffect_ = nullptr; // フェーズの表示と同時に出す、自機の足元の衝撃波
+	SceneCurtainView* curtain_ = nullptr; // 氷の幕（一番手前の絵。最後に作る）
+
+	// 開始のワンクッション（カメラが降りて核が現れる）の途中か。Initializeで立てる
+	bool isIntroActive_ = false;
 
 	// ゲームが終わって（ゲームオーバーかクリア）、終わりの表示中か。Initializeで戻す
 	bool isGameEnded_ = false;
+
+	// 終わりの表示で行き先が決まり、幕が閉じ切るのを待っているか。Initializeで戻す
+	bool isLeaving_ = false;
 
 	// ヒットストップの残り時間（秒。止まらない時間で減る）。0より大きい間はゲームの世界を止める。Initializeで戻す
 	float hitStopTimer_ = 0.0f;
 
 	// シーンを終えたあとに進む先のシーン名。終わりの表示で選ばれた行き先で決まる
 	std::string nextSceneName_ = kGameSceneName;
+
+	// ゲームオーバーの演出の時間の流れ（スロー → 凍り付き → 終わり）。シーンが所有し、Initializeのたびに作り直す
+	std::unique_ptr<DefeatSequence> defeatSequence_;
 
 	// コントローラーの振動。シーンが所有し、Initializeのたびに作り直す（破棄時に振動を止める）
 	std::unique_ptr<PadVibration> padVibration_;
@@ -150,16 +164,7 @@ private: // 定数
 	inline static const char* kShellShardModelName = "IceShellShard12.gltf";
 	// 自機の弾のつららのモデルの名前（Resources/Models/IcicleShot）
 	inline static const char* kIcicleShotModelName = "icicleShot.gltf";
-	// フィールドの床の円盤（半径1。Fieldが半径を掛ける）と、雪とひび割れの氷の画像の名前（拡張子つき）
-	inline static const char* kFieldDiscModelName = "fieldDisc.gltf";
-	inline static const char* kSnowAlbedoName = "fieldSnowAlbedo.png";
-	inline static const char* kSnowNormalName = "fieldSnowNormal.png";
-	inline static const char* kIceCrackAlbedoName = "fieldIceAlbedo.png";
-	inline static const char* kIceCrackNormalName = "fieldIceNormal.png";
-	// 境目の氷の塊のモデル名（Resources/Models/FieldCrystal）
-	inline static constexpr std::array<const char*, Field::kRockKinds> kRockModelNames = { "iceRockA.gltf", "iceRockB.gltf", "iceRockC.gltf" };
-	// 氷の結晶のモデル名（Resources/Models/FieldCrystal）
-	inline static constexpr std::array<const char*, FieldScenery::kCrystalKinds> kCrystalModelNames = { "iceCrystalA.gltf", "iceCrystalB.gltf", "iceCrystalC.gltf", "iceCrystalD.gltf" };
+	// フィールドの素材の名前は、タイトルと共有するためFieldAssetNames.hに置く
 	// 自機の丸影の、暗い円と水色の輪の画像の名前（Resources/Textures/Player。白一色で形はアルファ）
 	inline static const char* kPlayerShadowDiscName = "PlayerShadowDisc.png";
 	inline static const char* kPlayerShadowRingName = "PlayerShadowRing.png";
@@ -189,6 +194,10 @@ private: // 調整値
 
 	// 中ボスの撃破
 	float bannerDelay_ = 0.3f;        // 中ボスを倒してから「PHASE n / 10」を出すまでの時間（秒。割れる閃光を先に見せる）（仮）
+
+	// ゲームオーバーの演出
+	float defeatShardRadius_ = 1.5f;   // 核が砕けるときに飛ばす氷の欠片が収まる球の半径（ワールド単位）（仮）
+	float defeatFrostProgress_ = 0.35f; // 凍り付きの間に画面の端から霜が張る量（幕の閉じ具合。0〜1）（仮）
 
 	// 調整値の機能
 	std::unique_ptr<GameEngine::DebugParameter> debugParam_;
@@ -225,6 +234,31 @@ private:
 	/// </summary>
 	/// <param name="icicleShotModel">自機の弾に使うつららのモデル</param>
 	void CreateGameObjects(GameEngine::Model* icicleShotModel);
+
+	/// <summary>
+	/// 開始のワンクッションを始める。閉じた幕を開き、入力を切り、核を現し、カメラを降ろし、中ボスの待ち時間を止める。
+	/// 雑魚の出現ルールと「PHASE 1 / 10」はワンクッションの終わり（FinishIntro）で渡す。
+	/// </summary>
+	void StartIntro();
+
+	/// <summary>
+	/// 開始のワンクッションの間、カメラが降り切るのを待ち、降り切ったらFinishIntroを呼ぶ。
+	/// 操作方法のパネルは、幕が開き切ってから出す。
+	/// </summary>
+	void UpdateIntro();
+
+	/// <summary>
+	/// 開始のワンクッションを終える。最初の出現ルールを渡し、中ボスの待ち時間を数え始め、
+	/// 「PHASE 1 / 10」（と足元の衝撃波）を出し、入力を有効にする。
+	/// </summary>
+	void FinishIntro();
+
+	/// <summary>
+	/// 終わりの表示で選ばれた行き先へ向けて、幕を閉じ始める。文字を出す部品を隠すか薄める
+	/// （幕は文字を隠せないため）。シーンは幕が閉じ切ってから終える。
+	/// </summary>
+	/// <param name="choice">選ばれた行き先</param>
+	void StartLeaving(GameEndChoice choice);
 
 	/// <summary>
 	/// プレイヤーの情報を敵へ渡して更新し、結果（被弾と押し戻し）をプレイヤーへ反映する。
@@ -276,7 +310,7 @@ private:
 
 	/// <summary>
 	/// ゲームのタイムスケールを決める。FpsCounter::SetTimeScaleを呼ぶのはこの関数だけにする。
-	/// 止めているとき（IsGameStopped）とヒットストップ中（IsHitStopping）は0、それ以外は1。
+	/// ヒットストップ中（IsHitStopping）は0。ゲームが終わった後は、ゲームオーバーの演出の速さ（スローの間だけ0より大きい。クリアは0）。それ以外は1。
 	/// </summary>
 	void UpdateTimeScale();
 
@@ -288,13 +322,24 @@ private:
 	void CheckGameEnd();
 
 	/// <summary>
-	/// ゲームを終える。終わりの状態を立て、入力と振動を止め、操作方法のパネルと中ボスの目印とフェーズの表示を隠して、終わりの表示を開く。
+	/// ゲームを終える。終わりの状態を立て、入力と振動を止め、操作方法のパネルと中ボスの目印とフェーズの表示を隠す。
+	/// クリアはすぐに終わりの表示を開き、ゲームオーバーは演出（StartDefeat）を始める。
 	/// </summary>
 	/// <param name="endType">ゲームの終わり方</param>
 	void EndGame(GameEndType endType);
 
 	/// <summary>
-	/// 終わりの表示で行き先が選ばれたら、遷移先を決めてシーンを終了する（やり直すはGame、タイトルへはTitle）。
+	/// ゲームオーバーの演出を始める（スローの入り）。核を砕いて氷の欠片を飛ばし、カメラを寄せ始める。
+	/// </summary>
+	void StartDefeat();
+
+	/// <summary>
+	/// ゲームオーバーの演出を止まらない時間で進める。凍り付きに入ったら霜を張り始め、終わったら終わりの表示を開く。
+	/// </summary>
+	void UpdateDefeat();
+
+	/// <summary>
+	/// 終わりの表示で行き先が選ばれたら、遷移先を決めて幕を閉じ始め、閉じ切ったらシーンを終了する（やり直すはGame、タイトルへはTitle）。
 	/// </summary>
 	void UpdateGameEnd();
 

@@ -35,10 +35,14 @@ void GameScene::Initialize() {
 
 	// 終わりの状態と遷移先を戻す
 	isGameEnded_ = false;
+	isLeaving_ = false;
 	nextSceneName_ = kGameSceneName;
 
 	// 振動を作り直す。前回の振動は破棄時に止まる
 	padVibration_ = std::make_unique<PadVibration>(inputCommand_);
+
+	// ゲームオーバーの演出を作り直す（始まっていない状態から）
+	defeatSequence_ = std::make_unique<DefeatSequence>();
 
 
 	// 背景・カメラ・ライトを設定する
@@ -50,6 +54,51 @@ void GameScene::Initialize() {
 	// 前回のリセット時にゲームオーバーやヒットストップで止まっていても、タイムスケールを1へ戻す
 	hitStopTimer_ = 0.0f;
 	UpdateTimeScale();
+
+	// 開始のワンクッション（カメラが降りて核が現れる）を始める
+	StartIntro();
+}
+
+void GameScene::StartIntro() {
+	isIntroActive_ = true;
+
+	// 前のシーンから閉じたまま来たときは、幕を開く（デバッグのリセットなど、閉じていなければ何もしない）
+	curtain_->Open();
+
+	// 降り切るまで動けず撃てず、中ボスまでの時間も数えない。操作方法のパネルは幕が開き切ってから出す
+	player_->SetInputEnabled(false);
+	player_->PlayAppear();
+	gameCamera_->StartIntro();
+	phaseDirector_->SetPaused(true);
+	controlGuideView_->SetVisible(false);
+}
+
+void GameScene::UpdateIntro() {
+	if (!isIntroActive_) {
+		return;
+	}
+
+	// 幕は文字を隠せないため、操作方法のパネルは幕が開き切ってから出す
+	if (curtain_->IsOpened()) {
+		controlGuideView_->SetVisible(true);
+	}
+
+	// カメラが降り切った瞬間に、ゲームを始める
+	if (gameCamera_->IsIntroFinished()) {
+		FinishIntro();
+	}
+}
+
+void GameScene::FinishIntro() {
+	isIntroActive_ = false;
+
+	// 最初の出現ルールを渡す（渡すまで雑魚は出ない）。中ボスまでの時間を数え始める
+	ApplySpawnRule();
+	phaseDirector_->SetPaused(false);
+
+	// 「PHASE 1 / 10」を出す（文字が出た瞬間に足元の衝撃波が出る）。降り切ってから動ける・撃てる
+	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), 0.0f);
+	player_->SetInputEnabled(true);
 }
 
 void GameScene::Update() {
@@ -75,6 +124,9 @@ void GameScene::Update() {
 
 	// 敵の更新後の位置で、自機の弾を進めて当てる
 	StepPlayerShots();
+
+	// 開始のワンクッションの間は、カメラが降り切るのを待つ
+	UpdateIntro();
 
 	// 終わりの条件を判定する。終わっている間は行き先の選択を見る
 	CheckGameEnd();
@@ -114,34 +166,34 @@ void GameScene::LoadAssets() {
 	shellShardModel_ = modelManager_->GetNameByModel(kShellShardModelName);
 
 	// フィールドの床の円盤を取得する（Resources/Models/FieldCrystal。半径1、UVは真上からの投影）
-	fieldDiscModel_ = modelManager_->GetNameByModel(kFieldDiscModelName);
+	fieldDiscModel_ = modelManager_->GetNameByModel(FieldAssetNames::kFieldDiscModelName);
 
 	// 氷の塊のモデルを取得する（境目に並べる）
 	for (uint32_t i = 0; i < Field::kRockKinds; ++i) {
-		rockModels_[i] = modelManager_->GetNameByModel(kRockModelNames[i]);
+		rockModels_[i] = modelManager_->GetNameByModel(FieldAssetNames::kRockModelNames[i]);
 		assert(rockModels_[i] != nullptr);
 	}
 
 	// ひび割れの氷の画像を取得する（床。Resources/Textures/Field）
-	iceCrackAlbedoTextureHandle_ = textureManager_->GetHandleByName(kIceCrackAlbedoName);
-	iceCrackNormalTextureHandle_ = textureManager_->GetHandleByName(kIceCrackNormalName);
+	iceCrackAlbedoTextureHandle_ = textureManager_->GetHandleByName(FieldAssetNames::kIceCrackAlbedoName);
+	iceCrackNormalTextureHandle_ = textureManager_->GetHandleByName(FieldAssetNames::kIceCrackNormalName);
 	assert(iceCrackAlbedoTextureHandle_ != 0);
 	assert(iceCrackNormalTextureHandle_ != 0);
 
 	// 雪の画像を取得する（外の雪原。Resources/Textures/Field）
-	snowAlbedoTextureHandle_ = textureManager_->GetHandleByName(kSnowAlbedoName);
-	snowNormalTextureHandle_ = textureManager_->GetHandleByName(kSnowNormalName);
+	snowAlbedoTextureHandle_ = textureManager_->GetHandleByName(FieldAssetNames::kSnowAlbedoName);
+	snowNormalTextureHandle_ = textureManager_->GetHandleByName(FieldAssetNames::kSnowNormalName);
 	assert(snowAlbedoTextureHandle_ != 0);
 	assert(snowNormalTextureHandle_ != 0);
 
 	// 氷の結晶のモデルを取得する
 	for (uint32_t i = 0; i < FieldScenery::kCrystalKinds; ++i) {
-		crystalModels_[i] = modelManager_->GetNameByModel(kCrystalModelNames[i]);
+		crystalModels_[i] = modelManager_->GetNameByModel(FieldAssetNames::kCrystalModelNames[i]);
 		assert(crystalModels_[i] != nullptr);
 	}
 
 	// 背景のテクスチャを取得する
-	skyboxTextureHandle_ = textureManager_->GetHandleByName("iceNightSky.dds");
+	skyboxTextureHandle_ = textureManager_->GetHandleByName(FieldAssetNames::kSkyboxTextureName);
 
 	// UIの矩形と自機の弾に使う白いテクスチャを取得する
 	whiteTextureHandle_ = textureManager_->GetHandleByName("white2x2.png");
@@ -158,6 +210,9 @@ void GameScene::LoadAssets() {
 
 	// 操作方法のパネルの画像を取得する
 	LoadControlGuideTextures();
+
+	// 氷の幕の画像を取得する（Resources/Textures/UI/Curtain）
+	curtainTextures_ = SceneCurtainView::LoadTextures(textureManager_);
 
 	// 中ボスの目印の画像を取得する（Resources/Textures/UI/BossMarker）
 	bossMarkerFaceTextureHandle_ = textureManager_->GetHandleByName(kBossMarkerFaceName);
@@ -237,6 +292,7 @@ void GameScene::RegisterDebugParameters() {
 	const std::string kPlayerStatsGroup = "PlayerStats";
 	const std::string kHitReactionGroup = "HitReaction";
 	const std::string kBossDefeatGroup = "BossDefeat";
+	const std::string kDefeatGroup = "Defeat";
 
 	debugParam_ = std::make_unique<DebugParameter>("GameScene");
 
@@ -254,6 +310,10 @@ void GameScene::RegisterDebugParameters() {
 
 	// 中ボスの撃破
 	debugParam_->Register("bannerDelay", bannerDelay_, 0, kBossDefeatGroup);
+
+	// ゲームオーバーの演出
+	debugParam_->Register("defeatShardRadius", defeatShardRadius_, 0, kDefeatGroup);
+	debugParam_->Register("defeatFrostProgress", defeatFrostProgress_, 1, kDefeatGroup);
 
 	debugParam_->Apply();
 }
@@ -311,7 +371,7 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 		return enemyManager_->SpawnBoss(bossId, player_->GetPosition(), field_->GetRadius());
 		});
 	phaseDirector_->SetBossRemoveCallback([this]() { enemyManager_->RemoveBosses(); });
-	ApplySpawnRule();
+	// 最初の出現ルールは、開始のワンクッションの終わり（FinishIntro）で渡す
 
 	// アイテム（プレイヤーと敵より後に作る）。正八面体はHPアイコンの核と同じモデルを使う
 	itemManager_ = gameObjectManager_->AddObject<ItemManager>(player_, gameCamera_->GetCamera(), fontManager_, hpHudModels_.core);
@@ -345,14 +405,17 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 中ボスの目印（画面の外なら端の矢印）。後ろの光の輪は敵の弾と同じ丸い絵を使う
 	bossMarkerView_ = gameObjectManager_->AddObject<BossMarkerView>(gameCamera_->GetCamera(), bossMarkerFaceTextureHandle_, bossMarkerRimTextureHandle_, enemyBulletTextureHandle_);
 
-	// フェーズの表示。文字が出た瞬間に自機の足元へ衝撃波を出す（関数はShowより先に渡す）。始まりに「PHASE 1 / 10」を出す
+	// フェーズの表示。文字が出た瞬間に自機の足元へ衝撃波を出す（関数はShowより先に渡す）。
+	// 始まりの「PHASE 1 / 10」は、開始のワンクッションの終わり（FinishIntro）で出す
 	phaseBannerView_ = gameObjectManager_->AddObject<PhaseBannerView>(fontManager_, comboBurstTextureHandle_, phaseShardTextureHandles_);
 	phaseBannerView_->SetAppearCallback([this]() { phaseShockwaveEffect_->Play(player_->GetPosition()); });
-	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), 0.0f);
 
 
-	// ゲームオーバーの表示（一番手前に重ねる）
-	gameOverView_ = gameObjectManager_->AddObject<GameOverView>(inputCommand_, fontManager_, whiteTextureHandle_);
+	// ゲームオーバーの表示（幕の次に手前に重ねる）
+	gameOverView_ = gameObjectManager_->AddObject<GameOverView>(inputCommand_, fontManager_, whiteTextureHandle_, controlGuideTextures_);
+
+	// 氷の幕（一番手前の絵にするため最後に作る）。前のシーンから閉じたまま来たときは閉じた幕から始まる
+	curtain_ = gameObjectManager_->AddObject<SceneCurtainView>(curtainTextures_);
 }
 
 void GameScene::ApplySpawnRule() {
@@ -380,9 +443,19 @@ void GameScene::UpdateHitStop() {
 }
 
 void GameScene::UpdateTimeScale() {
-	// 止めている間とヒットストップの間はゲームの世界を止める。UIの動きは止まらない時間で進む
-	bool isStopped = IsGameStopped() || IsHitStopping();
-	FpsCounter::SetTimeScale(isStopped ? 0.0f : 1.0f);
+	// ヒットストップの間はゲームの世界を止める。UIの動きは止まらない時間で進む
+	if (IsHitStopping()) {
+		FpsCounter::SetTimeScale(0.0f);
+		return;
+	}
+
+	// ゲームが終わった後は、ゲームオーバーの演出のスローの間だけ遅く動かし、それ以外は止める（クリアは演出がないので止まる）
+	if (IsGameStopped()) {
+		FpsCounter::SetTimeScale(defeatSequence_->GetTimeScale());
+		return;
+	}
+
+	FpsCounter::SetTimeScale(1.0f);
 }
 
 void GameScene::CheckGameEnd() {
@@ -411,14 +484,50 @@ void GameScene::CheckGameEnd() {
 }
 
 void GameScene::EndGame(GameEndType endType) {
-	// 終わった後に弾を撃たないよう入力を切り、振動も止めてから、表示を開く
+	// 終わった後に弾を撃たないよう入力を切り、振動も止めてから、表示を開く。
+	// 開始のワンクッションの途中（デバッグのクリア）なら、ワンクッションは終えずに打ち切る
 	isGameEnded_ = true;
+	isIntroActive_ = false;
 	player_->SetInputEnabled(false);
 	padVibration_->Stop();
 	controlGuideView_->SetVisible(false);
 	bossMarkerView_->SetVisible(false);
 	phaseBannerView_->SetVisible(false);
-	gameOverView_->Open(endType);
+
+	// クリアはすぐに表示を開く。ゲームオーバーは演出（スロー → 凍り付き）の後に開く
+	if (endType == GameEndType::kClear) {
+		gameOverView_->Open(endType);
+		return;
+	}
+	StartDefeat();
+}
+
+void GameScene::StartDefeat() {
+	defeatSequence_->Start();
+
+	// 核が砕けて氷の欠片が飛び、カメラが寄り始める（丸影と照準も消える）
+	player_->Shatter();
+	shatterEffect_->Spawn(player_->GetPosition(), defeatShardRadius_);
+	gameCamera_->StartDefeatZoom();
+}
+
+void GameScene::UpdateDefeat() {
+	// 状態が変わったフレームだけ、次の演出を出す
+	if (!defeatSequence_->Update(FpsCounter::GetDeltaTime())) {
+		return;
+	}
+
+	// 凍り付きに入ったら、世界が止まり、画面の端から霜が張る
+	if (defeatSequence_->GetState() == DefeatSequence::State::kFreeze) {
+		curtain_->CloseTo(defeatFrostProgress_, defeatSequence_->GetFreezeTime());
+		gameOverView_->PlayFreeze();
+		return;
+	}
+
+	// 演出が終わったら、終わりの表示を開く
+	if (defeatSequence_->IsFinished()) {
+		gameOverView_->Open(GameEndType::kGameOver);
+	}
 }
 
 void GameScene::UpdateGameEnd() {
@@ -426,14 +535,37 @@ void GameScene::UpdateGameEnd() {
 		return;
 	}
 
-	// 選ばれた行き先を遷移先にして、シーンを終える（フェードを挟んで次のシーンが作られる）
+	// 行き先が決まった後は、幕が閉じ切ってからシーンを終える（フェードを挟んで次のシーンが作られる）
+	if (isLeaving_) {
+		if (curtain_->IsClosed()) {
+			isFinished_ = true;
+		}
+		return;
+	}
+
+	// ゲームオーバーの演出を進める（クリアと、始まっていない間は何もしない）
+	UpdateDefeat();
+
 	GameEndChoice choice = gameOverView_->GetChoice();
 	if (choice == GameEndChoice::kNone) {
 		return;
 	}
+	StartLeaving(choice);
+}
 
+void GameScene::StartLeaving(GameEndChoice choice) {
+	isLeaving_ = true;
 	nextSceneName_ = (choice == GameEndChoice::kTitle) ? kTitleSceneName : kGameSceneName;
-	isFinished_ = true;
+
+	// 幕を閉じ始める（霜が途中まで張っていれば、そこから閉じ切る）
+	curtain_->Close();
+
+	// 幕は文字を隠せないため、文字を出す部品を隠し、終わりの表示の文字は幕が閉じる間に薄めて消す
+	comboPopupView_->SetVisible(false);
+	itemManager_->SetLabelVisible(false);
+	phaseBannerView_->SetVisible(false);
+	controlGuideView_->SetVisible(false);
+	gameOverView_->FadeOutTexts(curtain_->GetRemainingCloseTime());
 }
 
 void GameScene::UpdateHud() {
@@ -446,8 +578,9 @@ void GameScene::UpdateHud() {
 }
 
 void GameScene::PlayBossDefeatReward() {
-	// 大ボスを倒したときはクリアになるので、回復もフェーズの表示も出さない
-	if (phaseDirector_->IsCleared()) {
+	// 大ボスを倒したときはクリアになるので、回復もフェーズの表示も出さない。
+	// ゲームオーバーの演出のスローの間に、残った弾で中ボスを倒したときも出さない（HP0から戻さないため）
+	if (phaseDirector_->IsCleared() || isGameEnded_) {
 		return;
 	}
 
@@ -484,8 +617,9 @@ void GameScene::StepEnemies() {
 	// 敵を更新し、結果を受け取る
 	EnemyOutput output = enemyManager_->UpdateEnemies(input);
 
-	// 結果をプレイヤーへ反映する。実際にHPが減ったときだけ、被弾の演出と振動を出す
-	if (player_->TakeDamage(output.damage)) {
+	// 結果をプレイヤーへ反映する。実際にHPが減ったときだけ、被弾の演出と振動を出す。
+	// ゲームが終わった後（ゲームオーバーの演出のスローの間）は、砕けた核へ当たっても何も起こさない
+	if (!isGameEnded_ && player_->TakeDamage(output.damage)) {
 		PlayDamageReaction();
 	}
 	player_->ApplyPushback(output.pushback);

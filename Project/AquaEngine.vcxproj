@@ -232,6 +232,11 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\UI\ComboPopupView.cpp" />
     <ClCompile Include="Application\Game\UI\BossMarkerView.cpp" />
     <ClCompile Include="Application\Game\UI\PhaseBannerView.cpp" />
+    <ClCompile Include="Application\Game\Effect\TitleAmbientEffect.cpp" />
+    <ClCompile Include="Application\Game\UI\TitleCoreView.cpp" />
+    <ClCompile Include="Application\Game\Camera\TitleCamera.cpp" />
+    <ClCompile Include="Application\Scene\DefeatSequence.cpp" />
+    <ClCompile Include="Application\Game\UI\SceneCurtainView.cpp" />
     <ClCompile Include="Application\Game\Item\ItemManager.cpp" />
     <ClCompile Include="Application\Game\Item\ItemView.cpp" />
     <ClCompile Include="Application\Game\UI\OutlinedText.cpp" />
@@ -693,6 +698,12 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\UI\ComboPopupView.h" />
     <ClInclude Include="Application\Game\UI\BossMarkerView.h" />
     <ClInclude Include="Application\Game\UI\PhaseBannerView.h" />
+    <ClInclude Include="Application\Game\Field\FieldAssetNames.h" />
+    <ClInclude Include="Application\Game\Effect\TitleAmbientEffect.h" />
+    <ClInclude Include="Application\Game\UI\TitleCoreView.h" />
+    <ClInclude Include="Application\Game\Camera\TitleCamera.h" />
+    <ClInclude Include="Application\Scene\DefeatSequence.h" />
+    <ClInclude Include="Application\Game\UI\SceneCurtainView.h" />
     <ClInclude Include="Application\Game\Item\ItemManager.h" />
     <ClInclude Include="Application\Game\Item\ItemView.h" />
     <ClInclude Include="Application\Game\UI\OutlinedText.h" />

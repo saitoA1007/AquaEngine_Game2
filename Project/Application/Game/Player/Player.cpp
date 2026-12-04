@@ -131,8 +131,8 @@ void Player::Update() {
     // 無敵時間を進める
     invincibleTimer_ = (std::max)(invincibleTimer_ - FpsCounter::GetGameDeltaTime(), 0.0f);
 
-    // 加減速なしで、入力方向へ即座に移動する。撃っている間も移動は止めない
-    Vector3 direction = GetMoveDirection();
+    // 加減速なしで、入力方向へ即座に移動する。撃っている間も移動は止めない。入力が無効の間は動かない
+    Vector3 direction = isInputEnabled_ ? GetMoveDirection() : Vector3{ 0.0f, 0.0f, 0.0f };
     position_ +=direction * (stats_->moveSpeed * FpsCounter::GetGameDeltaTime());
 
     // フィールドの外へ出ないよう押し戻す
@@ -334,6 +334,11 @@ void Player::DrawShadow() {
 }
 
 void Player::Draw() {
+    // ゲームオーバーで核が砕けたら、自機と一緒に丸影と照準も消す（U3の「終わりでも消さない」の例外）
+    if (isShattered_) {
+        return;
+    }
+
     // 丸影と照準は自機の点滅に合わせて消さない
     DrawShadow();
     DrawAimMarker();

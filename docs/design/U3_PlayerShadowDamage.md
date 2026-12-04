@@ -18,6 +18,7 @@
   - エンジンでは減算・乗算は加算に置き換わる(`RenderQueue::SubmitInstancing`)ため使わない。
 - 画像: `Project/Resources/Textures/Player/`の`PlayerShadowDisc.png`(縁までくっきりした塗りつぶしの円。縁の1.5pxだけなめらか)と`PlayerShadowRing.png`(外周に沿った太さ半径の18%の輪。半径0.1の小さな影でも見えるよう、設計時の8%から太くした)。白一色・128×128で、形はアルファ。輪の外周は円の外周と同じ位置。色はプログラムで掛ける。既存の`circle.png`は外側半分がぼけるので使わない。
 - 無敵の点滅中とゲームの終わりでも消さない(判定の位置を見失わないため)。照準と同じく点滅の前に描く。
+    - 2026-12-04追記(C7の例外): ゲームオーバーの演出で核が砕けたとき(`Player::Shatter()`)だけ、核・枠・照準と一緒に丸影も消す。砕けた後は操作がないので、判定の位置を見せる必要がないため([C7_SceneDirection.md](C7_SceneDirection.md))。
 - 調整値: `DebugParameter`「PlayerShadow」の`discColor`(アルファ込み)、`ringColor`、`height`。
 - 構造: `PlayerShadowView`(`Project/Application/Game/Player/`)が描く。`Player::Draw`から位置と半径を渡す。板と画像は`PlayerViewAssets`(`shadowPlate`、`shadowDiscTextureHandle`、`shadowRingTextureHandle`)に入れて、`GameScene`が取得して渡す。
 
@@ -33,6 +34,7 @@
 - 反応はまとめて`GameScene::PlayDamageReaction()`が出す(`StepEnemies`で`TakeDamage`がtrueのとき)。
 - 無敵時間はゲームの時間で進むので、ヒットストップの分だけ実時間で延びる。仕様として受け入れる。
 - ゲームオーバーになる被弾(HPが0)でも、閃光・欠片・揺れ・ヒットストップを出す。ヒットストップが終わってもゲームの終わりで止めたまま(タイムスケール0)。リトライはシーンを作り直すので、揺れとヒットストップは残らない。`Initialize`でもヒットストップの残りを0に戻す。
+    - 2026-12-04追記(C7): ヒットストップの後は、ゲームオーバーの演出のスロー(0.25倍)を経て止まる。スローの間は敵に当たっても被弾にしない([C7_SceneDirection.md](C7_SceneDirection.md))。
 
 ## 3. 関係する設計との約束
 

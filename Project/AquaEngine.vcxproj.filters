@@ -336,6 +336,21 @@
     <ClCompile Include="Application\Game\UI\PhaseBannerView.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Effect\TitleAmbientEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\UI\TitleCoreView.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Camera\TitleCamera.cpp">
+      <Filter>Application\Game\Camera</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Scene\DefeatSequence.cpp">
+      <Filter>Application\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\UI\SceneCurtainView.cpp">
+      <Filter>Application\Game\UI</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Item\ItemManager.cpp">
       <Filter>Application\Game\Item</Filter>
     </ClCompile>
@@ -1023,6 +1038,24 @@
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\UI\PhaseBannerView.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Field\FieldAssetNames.h">
+      <Filter>Application\Game\Field</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\TitleAmbientEffect.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\UI\TitleCoreView.h">
+      <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Camera\TitleCamera.h">
+      <Filter>Application\Game\Camera</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Scene\DefeatSequence.h">
+      <Filter>Application\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\UI\SceneCurtainView.h">
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Item\ItemManager.h">

@@ -41,6 +41,11 @@ void PhaseDirector::RegisterDebugParameters() {
 void PhaseDirector::Update() {
     debugParam_->ApplyIfDirty();
 
+    // 止めている間（開始のワンクッション）は数えない
+    if (isPaused_) {
+        return;
+    }
+
     // 中ボスを待っている間だけ数える。クリア後は出さない
     if (isCleared_ || bossState_ != BossState::kWaiting) {
         return;

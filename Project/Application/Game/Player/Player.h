@@ -72,11 +72,21 @@ public:
     bool IsCooldownMinimized() const;
 
     /// <summary>
-    /// 入力の有効・無効を切り替える。falseの間は弾を撃たない。
-    /// 戻した後は、撃つ入力を一度離すまで撃ち始めない。移動は止めない（止めるのはタイムスケール）。
+    /// 入力の有効・無効を切り替える。falseの間は弾を撃たず、移動もしない（開始のワンクッションとゲームの終わり）。
+    /// 戻した後は、撃つ入力を一度離すまで撃ち始めない。
     /// </summary>
     /// <param name="isEnabled">入力を受け付けるか</param>
     void SetInputEnabled(bool isEnabled);
+
+    /// <summary>
+    /// 開始のワンクッションで、核と枠を大きさ0から弾ませて現す（PlayerView::PlayAppear）。
+    /// </summary>
+    void PlayAppear() { playerView_.PlayAppear(); }
+
+    /// <summary>
+    /// ゲームオーバーで核が砕けたことにする。以後、核・枠・丸影・照準を描かない（シーンを作り直すまで戻さない）。
+    /// </summary>
+    void Shatter() { isShattered_ = true; }
 
     /// <summary>
     /// 弾を1発撃つたびに呼ぶ関数を設定する。引数は撃ち出す位置と進む向き（xがワールドのX、yがワールドのZ。長さ1）。
@@ -193,7 +203,8 @@ private:
     void DrawAimMarker();
 
     /// <summary>
-    /// 当たり判定と同じ大きさの丸影を、自機の真下の地面に描く。点滅中やゲームの終わりでも消さない。
+    /// 当たり判定と同じ大きさの丸影を、自機の真下の地面に描く。点滅中やゲームの終わりでも消さない
+    /// （ゲームオーバーで核が砕けたときだけは、Drawが自機と一緒に消す）。
     /// </summary>
     void DrawShadow();
 
@@ -231,6 +242,7 @@ private:
     float invincibleTimer_ = 0.0f;            // 無敵時間の残り（秒）
     bool isInputEnabled_ = true;              // 撃つ入力を受け付けるか
     bool waitReleaseBeforeShot_ = false;      // 入力を戻した後、撃つ入力を離すまで撃たないか
+    bool isShattered_ = false;                // ゲームオーバーで核が砕けたか（自機の見た目・丸影・照準を描かない）
     float cooldownTimer_ = 0.0f;              // 次に撃てるまでの残り（秒）
     int32_t shotCountItems_ = 0;              // 取った「弾+1」の数（保存する基準の値は変えない）
     int32_t cooldownItems_ = 0;               // 取った「CT-」の数

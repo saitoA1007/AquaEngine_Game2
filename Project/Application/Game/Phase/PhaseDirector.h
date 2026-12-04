@@ -50,6 +50,12 @@ public:
     void JumpToPhase(int32_t phase);
 
     /// <summary>
+    /// 中ボスの待ち時間を数えるのを止める・再開する。止めている間は中ボスを出さない（開始のワンクッションの間）。
+    /// </summary>
+    /// <param name="isPaused">止めるならtrue</param>
+    void SetPaused(bool isPaused) { isPaused_ = isPaused; }
+
+    /// <summary>
     /// 現在のフェーズを取得する（1から）。
     /// </summary>
     int32_t GetPhase() const { return phase_; }
@@ -145,6 +151,7 @@ private:
     BossState bossState_ = BossState::kWaiting;
     float bossTimer_ = 0.0f;            // 中ボスを待ち始めてからの時間（秒。ゲームの時間）
     bool isCleared_ = false;            // 最後のフェーズの中ボスを倒したか
+    bool isPaused_ = false;             // 中ボスの待ち時間を数えるのを止めているか
 
     // 通知先（所有しない）
     std::function<bool(const std::string&)> bossSpawnCallback_;

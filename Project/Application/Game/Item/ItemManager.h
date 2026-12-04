@@ -45,6 +45,12 @@ public:
     /// <param name="position">撃破した位置（XZを使う）</param>
     void TryDrop(const Vector3& position);
 
+    /// <summary>
+    /// アイテムの文字を描くかを設定する。幕が閉じる間は文字が幕の上に出るため、GameSceneが消す。
+    /// </summary>
+    /// <param name="isVisible">描くか</param>
+    void SetLabelVisible(bool isVisible) { view_.SetLabelVisible(isVisible); }
+
 private:
     // 置いてあるアイテム1個
     struct Item {

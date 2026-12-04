@@ -57,6 +57,12 @@ public:
     void PlayFlash();
 
     /// <summary>
+    /// 開始のワンクッションで呼ぶ。appearDelayの後、核と枠の大きさを0から弾ませて1へ戻し（ease out back）、
+    /// 枠の回転は速い倍率（appearSpinScale）から1へ落ち着かせる。時間はUpdateに渡す経過時間で進む。
+    /// </summary>
+    void PlayAppear();
+
+    /// <summary>
     /// 閃光の色で描いている間かを返す。Playerはこの間、点滅で自機を消さない。
     /// </summary>
     bool IsFlashing() const { return flashTimer_ > 0.0f; }
@@ -100,6 +106,11 @@ private:
     /// 被弾の閃光の残り時間を減らす。
     /// </summary>
     void UpdateFlash(float deltaTime);
+
+    /// <summary>
+    /// 出現の時間を進め、大きさの倍率と回転の速さの倍率を求める。出現していなければどちらも1。
+    /// </summary>
+    void UpdateAppear(float deltaTime);
 
     /// <summary>
     /// 描画の行列を作り、核と枠へ書き込む。
@@ -152,6 +163,13 @@ private:
     Vector4 flashColor_ = { 1.0f, 1.0f, 1.0f, 1.0f }; // 閃光の間の核と枠の色（白）
     float flashTime_ = 0.1f;                           // 閃光の長さ（秒。ゲームの時間で進む）（仮）
 
+    // 調整値（開始のワンクッションの出現）
+    float appearDelay_ = 0.3f;         // 出現を始めてから、核が現れ始めるまでの時間（秒）（仮）
+    float appearTime_ = 0.7f;          // 大きさ0から弾んで1に戻るまでの時間（秒）（仮）
+    float appearOvershoot_ = 1.7f;     // 弾む大きさ（ease out backの強さ）（仮）
+    float appearSpinScale_ = 6.0f;     // 現れ始めの枠の回転の速さの倍率（仮）
+    float appearSpinTime_ = 1.4f;      // 回転の速さが1に落ち着くまでの時間（秒。出現を始めてから）（仮）
+
     // 定数
     static constexpr float kTwoPi = 6.2831853f;       // 回転角を巻き戻す周期（ラジアン）
     static constexpr float kPi = 3.1415927f;          // 拡縮の山の形（sin）と、向きの差を-π〜πに巻くのに使う
@@ -165,6 +183,10 @@ private:
     float pulseTimer_ = 0.0f;          // 拡縮の残り時間（秒）。0なら出ていない
     float pulseMultiplier_ = 1.0f;     // 今の拡縮の倍率（核と枠に共通）
     float flashTimer_ = 0.0f;          // 閃光の残り時間（秒）。0なら出ていない
+    bool isAppearing_ = false;         // 出現の途中か
+    float appearTimer_ = 0.0f;         // 出現を始めてからの時間（秒）
+    float appearScale_ = 1.0f;         // 今の出現の大きさの倍率（核と枠に共通。0なら描かない）
+    float appearSpinMultiplier_ = 1.0f; // 今の出現の回転の速さの倍率
 
     // 描画（核と枠2つ。モデルのコンポーネントは別々）
     GameEngine::ModelComponent core_;

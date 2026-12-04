@@ -6,7 +6,7 @@
 #include <string>
 using namespace GameEngine;
 
-GameOverView::GameOverView(InputCommand* inputCommand, FontManager* fontManager, uint32_t whiteTextureHandle)
+GameOverView::GameOverView(InputCommand* inputCommand, FontManager* fontManager, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures)
     : inputCommand_(inputCommand) {
     // フォントが見つからなければ例外にする
     const Font* font = fontManager->GetFont(kFontName);
@@ -15,39 +15,86 @@ GameOverView::GameOverView(InputCommand* inputCommand, FontManager* fontManager,
     }
 
     RegisterDebugParameters();
-    CreateViews(font, whiteTextureHandle);
+    CreateViews(font, whiteTextureHandle, guideTextures);
 }
 
 void GameOverView::RegisterDebugParameters() {
-    debugParam_ = std::make_unique<DebugParameter>("GameOverView");
-    debugParam_->Register("retryWaitTime", retryWaitTime_, 0);
-    debugParam_->Register("fadeInTime", fadeInTime_, 1);
-    debugParam_->Register("dimAlpha", dimAlpha_, 2);
-    debugParam_->Register("titlePosition", titlePosition_, 3);
-    debugParam_->Register("titleSize", titleSize_, 4);
-    debugParam_->Register("gameOverColor", gameOverColor_, 5);
-    debugParam_->Register("clearColor", clearColor_, 6);
-    debugParam_->Register("optionPosition", optionPosition_, 7);
-    debugParam_->Register("optionSpacing", optionSpacing_, 8);
-    debugParam_->Register("optionSize", optionSize_, 9);
-    debugParam_->Register("selectedColor", selectedColor_, 10);
-    debugParam_->Register("unselectedColor", unselectedColor_, 11);
-    debugParam_->Register("stickThreshold", stickThreshold_, 12);
+    debugParam_ = std::make_unique<DebugParameter>(kDebugName);
+    RegisterTimeParameters();
+    RegisterTitleParameters();
+    RegisterOptionParameters();
+    RegisterScreenParameters();
     debugParam_->Apply();
 }
 
-void GameOverView::CreateViews(const Font* font, uint32_t whiteTextureHandle) {
-    // 画面全体を覆う暗い板
-    dimSprite_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ kScreenWidth, kScreenHeight }, Vector2{ 0.0f, 0.0f }, Vector4{ 0.0f, 0.0f, 0.0f, 0.0f });
+void GameOverView::RegisterTimeParameters() {
+    const std::string kTimeGroup = "Time";
+    debugParam_->Register("retryWaitTime", retryWaitTime_, 0, kTimeGroup);
+    debugParam_->Register("fadeInTime", fadeInTime_, 1, kTimeGroup);
+    debugParam_->Register("freezeTintTime", freezeTintTime_, 2, kTimeGroup);
+}
+
+void GameOverView::RegisterTitleParameters() {
+    const std::string kTitleGroup = "Title";
+    debugParam_->Register("titlePosition", titlePosition_, 0, kTitleGroup);
+    debugParam_->Register("titleSize", titleSize_, 1, kTitleGroup);
+    debugParam_->Register("titleStartScale", titleStartScale_, 2, kTitleGroup);
+    debugParam_->Register("gameOverColor", gameOverColor_, 3, kTitleGroup);
+    debugParam_->Register("clearColor", clearColor_, 4, kTitleGroup);
+    debugParam_->Register("titleOutlineColor", titleOutlineColor_, 5, kTitleGroup);
+    debugParam_->Register("titleShadowColor", titleShadowColor_, 6, kTitleGroup);
+    debugParam_->Register("titleOutlineRatio", titleOutlineRatio_, 7, kTitleGroup);
+}
+
+void GameOverView::RegisterOptionParameters() {
+    const std::string kOptionGroup = "Option";
+    debugParam_->Register("optionPosition", optionPosition_, 0, kOptionGroup);
+    debugParam_->Register("optionSpacing", optionSpacing_, 1, kOptionGroup);
+    debugParam_->Register("optionSize", optionSize_, 2, kOptionGroup);
+    debugParam_->Register("selectedColor", selectedColor_, 3, kOptionGroup);
+    debugParam_->Register("unselectedColor", unselectedColor_, 4, kOptionGroup);
+    debugParam_->Register("panelSize", panelSize_, 5, kOptionGroup);
+    debugParam_->Register("panelOffset", panelOffset_, 6, kOptionGroup);
+    debugParam_->Register("panelColor", panelColor_, 7, kOptionGroup);
+    debugParam_->Register("panelEdgeColor", panelEdgeColor_, 8, kOptionGroup);
+    debugParam_->Register("markerSize", markerSize_, 9, kOptionGroup);
+    debugParam_->Register("markerGap", markerGap_, 10, kOptionGroup);
+    debugParam_->Register("markerFaceColor", markerFaceColor_, 11, kOptionGroup);
+    debugParam_->Register("markerRimColor", markerRimColor_, 12, kOptionGroup);
+    debugParam_->Register("stickThreshold", stickThreshold_, 13, kOptionGroup);
+}
+
+void GameOverView::RegisterScreenParameters() {
+    const std::string kScreenGroup = "Screen";
+    debugParam_->Register("dimColor", dimColor_, 0, kScreenGroup);
+    debugParam_->Register("freezeTintColor", freezeTintColor_, 1, kScreenGroup);
+}
+
+void GameOverView::CreateViews(const Font* font, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures) {
+    // 画面全体を覆う板（凍り付きの淡い水色と、暗い紺）。色はUpdateで決める
+    Vector2 screenSize = { kScreenWidth, kScreenHeight };
+    freezeSprite_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, screenSize, Vector2{ 0.0f, 0.0f }, Vector4{ 0.0f, 0.0f, 0.0f, 0.0f });
+    freezeSprite_->textureHandle_ = whiteTextureHandle;
+    dimSprite_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, screenSize, Vector2{ 0.0f, 0.0f }, Vector4{ 0.0f, 0.0f, 0.0f, 0.0f });
     dimSprite_->textureHandle_ = whiteTextureHandle;
 
-    // 見出しの文字はOpenで切り替える。最大文字数は「GAME OVER」に合わせる
-    titleText_ = std::make_unique<Text>(font, "GAME OVER", 12);
-    titleText_->anchorPoint_ = { 0.5f, 0.5f };
-    retryText_ = std::make_unique<Text>(font, "やり直す", 8);
-    retryText_->anchorPoint_ = { 0.5f, 0.5f };
-    backToTitleText_ = std::make_unique<Text>(font, "タイトルへ", 8);
-    backToTitleText_->anchorPoint_ = { 0.5f, 0.5f };
+    // 選択肢の後ろの板と、選んでいる項目の印は中心を基準にする
+    panelFace_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f });
+    panelFace_->textureHandle_ = guideTextures.panelFace;
+    panelEdge_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f });
+    panelEdge_->textureHandle_ = guideTextures.panelEdge;
+    markerFace_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f });
+    markerFace_->textureHandle_ = guideTextures.keyFace;
+    markerRim_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f });
+    markerRim_->textureHandle_ = guideTextures.keyRim;
+
+    // 見出しの文字はOpenで切り替える。文字はすべて中心を基準にする
+    titleText_ = std::make_unique<OutlinedText>(font, "GAME OVER", kTitleMaxLength);
+    titleText_->SetAnchor({ 0.5f, 0.5f });
+    retryText_ = std::make_unique<OutlinedText>(font, "やり直す", kOptionMaxLength);
+    retryText_->SetAnchor({ 0.5f, 0.5f });
+    backToTitleText_ = std::make_unique<OutlinedText>(font, "タイトルへ", kOptionMaxLength);
+    backToTitleText_->SetAnchor({ 0.5f, 0.5f });
 }
 
 void GameOverView::Open(GameEndType endType) {
@@ -63,16 +110,39 @@ void GameOverView::Open(GameEndType endType) {
     titleText_->SetText(endType == GameEndType::kClear ? "CLEAR" : "GAME OVER");
 }
 
+void GameOverView::PlayFreeze() {
+    isFreezing_ = true;
+    freezeTimer_ = 0.0f;
+}
+
+void GameOverView::FadeOutTexts(float time) {
+    isTextFading_ = true;
+    textFadeTime_ = time;
+    textFadeTimer_ = 0.0f;
+}
+
 void GameOverView::Update() {
     debugParam_->ApplyIfDirty();
+
+    // 止まらない時間で進める（ゲームの世界が止まっていても動く）
+    float deltaTime = FpsCounter::GetDeltaTime();
+    if (isFreezing_) {
+        freezeTimer_ += deltaTime;
+    }
+    if (isTextFading_) {
+        textFadeTimer_ += deltaTime;
+    }
+    UpdateFreezeTint();
+
     if (!isOpen_) {
         return;
     }
-
-    timer_ += FpsCounter::GetDeltaTime();
+    timer_ += deltaTime;
 
     UpdateSelection();
-    UpdateViews();
+    float textAlpha = CalcTextAlpha();
+    UpdateTitle(textAlpha);
+    UpdateOptions(textAlpha);
 }
 
 void GameOverView::UpdateSelection() {
@@ -112,44 +182,113 @@ void GameOverView::ReadStickEdge(bool& isUp, bool& isDown) {
     previousStickY_ = stickY;
 }
 
-void GameOverView::UpdateViews() {
-    // 板と見出しは開いてから現れ、選択肢は待ち時間のあとに現れる
-    float fade = (std::min)(timer_ / (std::max)(fadeInTime_, 0.01f), 1.0f);
-    float optionFade = (std::clamp)((timer_ - retryWaitTime_) / (std::max)(fadeInTime_, 0.01f), 0.0f, 1.0f);
+float GameOverView::EaseOut(float t) {
+    float u = 1.0f - (std::clamp)(t, 0.0f, 1.0f);
+    return 1.0f - u * u * u;
+}
 
-    dimSprite_->color_ = { 0.0f, 0.0f, 0.0f, dimAlpha_ * fade };
+float GameOverView::CalcTextAlpha() const {
+    if (!isTextFading_) {
+        return 1.0f;
+    }
+    return 1.0f - (std::clamp)(textFadeTimer_ / (std::max)(textFadeTime_, 0.01f), 0.0f, 1.0f);
+}
+
+void GameOverView::UpdateFreezeTint() {
+    // 凍り付きの間に、淡い水色が少しずつ濃くなる
+    float ratio = 0.0f;
+    if (isFreezing_) {
+        ratio = (std::min)(freezeTimer_ / (std::max)(freezeTintTime_, 0.01f), 1.0f);
+    }
+    freezeSprite_->color_ = { freezeTintColor_.x, freezeTintColor_.y, freezeTintColor_.z, freezeTintColor_.w * ratio };
+    freezeSprite_->Update();
+}
+
+void GameOverView::UpdateTitle(float textAlpha) {
+    // 板と見出しは開いてから現れる。見出しは少し大きい所から縮んで止まる
+    float appear = EaseOut(timer_ / (std::max)(fadeInTime_, 0.01f));
+    float fade = (std::min)(timer_ / (std::max)(fadeInTime_, 0.01f), 1.0f);
+
+    dimSprite_->color_ = { dimColor_.x, dimColor_.y, dimColor_.z, dimColor_.w * fade };
     dimSprite_->Update();
 
-    const Vector4& titleColor = (endType_ == GameEndType::kClear) ? clearColor_ : gameOverColor_;
-    titleText_->position_ = titlePosition_;
-    titleText_->scale_ = { titleSize_, titleSize_ };
-    titleText_->color_ = { titleColor.x, titleColor.y, titleColor.z, titleColor.w * fade };
-    titleText_->Update();
+    OutlinedText::Style style;
+    style.color = (endType_ == GameEndType::kClear) ? clearColor_ : gameOverColor_;
+    style.outlineColor = titleOutlineColor_;
+    style.shadowColor = titleShadowColor_;
+    style.outlineRatio = titleOutlineRatio_;
+    float scale = titleStartScale_ + (1.0f - titleStartScale_) * appear;
+    titleText_->SetFontSize(titleSize_ * scale);
+    titleText_->Update(titlePosition_, style, fade * textAlpha);
+}
 
-    // 選んでいる項目と選んでいない項目は色で区別する
-    const Vector4& retryColor = (selectedOption_ == Option::kRetry) ? selectedColor_ : unselectedColor_;
-    const Vector4& backToTitleColor = (selectedOption_ == Option::kTitle) ? selectedColor_ : unselectedColor_;
+void GameOverView::UpdateOptions(float textAlpha) {
+    // 選択肢は待ち時間のあとに現れる
+    float optionFade = (std::clamp)((timer_ - retryWaitTime_) / (std::max)(fadeInTime_, 0.01f), 0.0f, 1.0f);
 
-    retryText_->position_ = optionPosition_;
-    retryText_->scale_ = { optionSize_, optionSize_ };
-    retryText_->color_ = { retryColor.x, retryColor.y, retryColor.z, retryColor.w * optionFade };
-    retryText_->Update();
+    // 後ろの砕けた氷の板（操作方法のパネルと同じ絵）
+    Vector2 panelCenter = { optionPosition_.x + panelOffset_.x, optionPosition_.y + panelOffset_.y };
+    panelFace_->position_ = panelCenter;
+    panelFace_->size_ = panelSize_;
+    panelFace_->color_ = { panelColor_.x, panelColor_.y, panelColor_.z, panelColor_.w * optionFade };
+    panelFace_->Update();
+    panelEdge_->position_ = panelCenter;
+    panelEdge_->size_ = panelSize_;
+    panelEdge_->color_ = { panelEdgeColor_.x, panelEdgeColor_.y, panelEdgeColor_.z, panelEdgeColor_.w * optionFade };
+    panelEdge_->Update();
 
-    backToTitleText_->position_ = { optionPosition_.x, optionPosition_.y + optionSpacing_ };
-    backToTitleText_->scale_ = { optionSize_, optionSize_ };
-    backToTitleText_->color_ = { backToTitleColor.x, backToTitleColor.y, backToTitleColor.z, backToTitleColor.w * optionFade };
-    backToTitleText_->Update();
+    // 選んでいる項目は白、選んでいない項目は灰青
+    bool isRetrySelected = (selectedOption_ == Option::kRetry);
+    OutlinedText::Style selectedStyle;
+    selectedStyle.color = selectedColor_;
+    OutlinedText::Style unselectedStyle;
+    unselectedStyle.color = unselectedColor_;
+
+    Vector2 retryPosition = optionPosition_;
+    Vector2 backToTitlePosition = { optionPosition_.x, optionPosition_.y + optionSpacing_ };
+    retryText_->SetFontSize(optionSize_);
+    retryText_->Update(retryPosition, isRetrySelected ? selectedStyle : unselectedStyle, optionFade * textAlpha);
+    backToTitleText_->SetFontSize(optionSize_);
+    backToTitleText_->Update(backToTitlePosition, isRetrySelected ? unselectedStyle : selectedStyle, optionFade * textAlpha);
+
+    // 印は選んでいる項目の左に置く。文字の幅はSetFontSizeの後で測る
+    OutlinedText* selectedText = isRetrySelected ? retryText_.get() : backToTitleText_.get();
+    const Vector2& selectedPosition = isRetrySelected ? retryPosition : backToTitlePosition;
+    Vector2 markerCenter = { selectedPosition.x - selectedText->GetSize().x * 0.5f - markerGap_ - markerSize_ * 0.5f, selectedPosition.y };
+    markerFace_->position_ = markerCenter;
+    markerFace_->size_ = { markerSize_, markerSize_ };
+    markerFace_->color_ = { markerFaceColor_.x, markerFaceColor_.y, markerFaceColor_.z, markerFaceColor_.w * optionFade * textAlpha };
+    markerFace_->Update();
+    markerRim_->position_ = markerCenter;
+    markerRim_->size_ = { markerSize_, markerSize_ };
+    markerRim_->color_ = { markerRimColor_.x, markerRimColor_.y, markerRimColor_.z, markerRimColor_.w * optionFade * textAlpha };
+    markerRim_->Update();
 }
 
 void GameOverView::Draw() {
+    // 凍り付きの淡い水色は、表示を開く前（凍り付きの間）から重ねる
+    if (isFreezing_) {
+        renderQueue_->SubmitSprite(freezeSprite_.get());
+    }
+
     if (!isOpen_) {
         return;
     }
 
+    // 絵は登録した順に重なる。暗い板、選択肢の板、印の順
     renderQueue_->SubmitSprite(dimSprite_.get());
-    renderQueue_->SubmitText(titleText_.get());
-    if (timer_ >= retryWaitTime_) {
-        renderQueue_->SubmitText(retryText_.get());
-        renderQueue_->SubmitText(backToTitleText_.get());
+    bool isOptionShown = timer_ >= retryWaitTime_;
+    if (isOptionShown) {
+        renderQueue_->SubmitSprite(panelFace_.get());
+        renderQueue_->SubmitSprite(panelEdge_.get());
+        renderQueue_->SubmitSprite(markerFace_.get());
+        renderQueue_->SubmitSprite(markerRim_.get());
+    }
+
+    // 文字は絵より上に描かれる（エンジンの保証ではなく、現在の描画の順）
+    titleText_->Submit(renderQueue_);
+    if (isOptionShown) {
+        retryText_->Submit(renderQueue_);
+        backToTitleText_->Submit(renderQueue_);
     }
 }

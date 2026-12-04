@@ -65,7 +65,9 @@ void ItemView::Draw(RenderQueue* renderQueue, size_t slotIndex, ItemType type, c
 
     Slot& slot = slots_[slotIndex];
     DrawGem(renderQueue, slot, type, position);
-    DrawLabel(renderQueue, slot, type, position);
+    if (isLabelVisible_) {
+        DrawLabel(renderQueue, slot, type, position);
+    }
 }
 
 void ItemView::DrawGem(RenderQueue* renderQueue, Slot& slot, ItemType type, const Vector2& position) {

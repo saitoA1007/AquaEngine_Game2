@@ -54,6 +54,12 @@ public:
     /// <param name="position">床の上の位置（xがワールドのX、yがワールドのZ）</param>
     void Draw(GameEngine::RenderQueue* renderQueue, size_t slotIndex, ItemType type, const Vector2& position);
 
+    /// <summary>
+    /// 文字を描くかを設定する。幕が閉じる間は文字が幕の上に出るため、GameSceneが消す。
+    /// </summary>
+    /// <param name="isVisible">描くか</param>
+    void SetLabelVisible(bool isVisible) { isLabelVisible_ = isVisible; }
+
 private:
     // 表示の枠1つ
     struct Slot {
@@ -115,6 +121,7 @@ private:
 
     // 状態
     float spinAngle_ = 0.0f;     // 正八面体の回転角（全部で共通。ラジアン）
+    bool isLabelVisible_ = true; // 文字を描くか（幕が閉じる間は消す）
     std::array<Slot, kSlotCount> slots_;
 
     // 参照（所有しない）

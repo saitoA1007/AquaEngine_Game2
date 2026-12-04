@@ -16,6 +16,7 @@
 - `TitleScene`(`IScene`): コンストラクタで入力(`Decide`)の登録と`white2x2.png`の取得。`Initialize`の最初に`gameObjectManager_->ClearAll()`(デバッグのリセットは`Initialize`をもう一度呼ぶだけで、二重にならないようにする)。描画に必要なカメラを設定し、`TitleView`を`GameObjectManager`で生成する。`Decide`が押されたら`isFinished_ = true`。`NextSceneName()`は`"Game"`。`GetTransitionEffect()`は既存の`Fade`。
 - `TitleView`(`IGameObject`): 暗い青の全画面の板(`white2x2.png`に色を掛けた`Sprite`)、仮の作品名、「Aでスタート」。文字は`OutlinedText`(源直ゴシック EMG 2 - Medium)。位置・大きさ・色は`DebugParameter`。点滅などの演出はない。
     - 2026-12-01追記(A11): 案内は最後に触った入力で切り替わる。キーボード・マウスなら「Spaceでスタート」、パッドなら「Aでスタート」。`TitleScene`が`InputDeviceTracker`を持って毎フレーム判定し、判定用のコマンドも登録する。最後の入力はシーンをまたいで残る(起動時はキーボード・マウス)。詳細は[A11_ScreenLayout.md](A11_ScreenLayout.md)。
+    - 2026-12-04追記(C7): タイトルを作り直した。ゲームと同じフィールドを背景に`TitleCamera`が回り、中央に`TitleCoreView`(自機の核と枠)、飾りの`TitleAmbientEffect`。`TitleView`は背景の板をやめ、作品名の出方・破裂の脈・案内の明滅を持つ。決定は「核の反応→0.3秒→氷の幕が閉じる→閉じ切って`isFinished_`」。フォグを切る処理はやめた。詳細は[C7_SceneDirection.md](C7_SceneDirection.md)。
 - 作品名は未定。今は仮の文字を定数(`kProvisionalTitle`)で置いている。
 - `SetUpScenes.h`: `TitleScene`を`"Title"`で登録し、起動シーンを`"Title"`にした。
 
@@ -28,6 +29,7 @@
 - `GameOverView::GetChoice()`が選ばれた行き先(`GameEndChoice { kNone, kRetry, kTitle }`)を返す(旧`IsRetryRequested`の置き換え)。決定した後は入力を受け付けない。
 - `GameScene::UpdateGameEnd`が行き先を`nextSceneName_`(`"Game"`か`"Title"`)に入れて`isFinished_`を立てる。`NextSceneName()`は`nextSceneName_`を返す。`Initialize`で`"Game"`に戻す。
 - 見出し、時間を止めること、UIが止まらない時間で動くことは、C3のまま(`UpdateTimeScale`)。
+- 2026-12-04追記(C7): ゲームオーバーは`EndGame`ですぐ表示を開かず、`DefeatSequence`(スロー→凍り付き→終わり)の後に開く。クリアは今のまますぐ開く。見出しは凍った文字(GAME OVERは淡い水色、CLEARは水色、縁は紺)に変えた。行き先が決まったら氷の幕を閉じ、閉じ切ってから`isFinished_`を立てる。詳細は[C7_SceneDirection.md](C7_SceneDirection.md)。
 
 ### 入力
 
@@ -42,11 +44,12 @@
 - ポーズ: 未定。
 - 無限モードの入口: 未定。
 - オリジナルのシーン遷移: 人間は暗転ではなくオリジナルで作りたい。今は既存の`Fade`のまま別タスクへ移ってよい。
+    - 2026-12-04追記: C7で氷の幕(霜が張って閉じ、割れて開く)として作った。`Fade`は変えず、各シーンが最後に作る`SceneCurtainView`で見せる([C7_SceneDirection.md](C7_SceneDirection.md))。
 - 作品名: 未定。
 
 ## 5. 調べて分かったこと
 
-- 今の`Fade`は何も描かない。`Fade.cpp`の処理がコメントアウトされ、エンジンの`SceneManager::Draw`も遷移の描画(`sceneTransition_->Draw()`)を呼ばない。見た目は、シーンが切り替わる時間だけ`Update`が止まる動き。
+- 今の`Fade`は何も描かない。`Fade.cpp`の処理がコメントアウトされ、エンジンの`SceneManager::Draw`も遷移の描画(`sceneTransition_->Draw()`)を呼ばない。見た目は、シーンが切り替わる時間だけ`Update`が止まる動き。C7の氷の幕は、この性質を前提にシーンの側で描く([C7_SceneDirection.md](C7_SceneDirection.md))。
 - 遷移中もオブジェクトの更新と描画は続き、シーンの`Update`だけが止まる。そのため、決定後のフェードの間もUIは見え続ける。
 - シーン間で値を渡す仕組みはエンジンにない(`SceneManager`は次のシーン名だけを受け取る)。
 - シーンの切り替えは、前のシーンの破棄 → 新しいシーンの生成 → `Initialize` → `Update`1回の順。`GameScene`のデストラクタがタイムスケールを1へ戻し、`PadVibration`の破棄が振動を止める。
