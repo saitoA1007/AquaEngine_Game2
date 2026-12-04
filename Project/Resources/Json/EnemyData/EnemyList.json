@@ -297,7 +297,7 @@
             "displayName": "Boss 9 (Radial)",
             "extras": {
                 "bulletCount": 24.0,
-                "bulletSpeed": 8.0,
+                "bulletSpeed": 5.5,
                 "fireInterval": 2.4000000953674316
             },
             "iceShardCount": 1,
@@ -351,7 +351,7 @@
                 "weightSweep": 1.0
             },
             "iceShardCount": 1,
-            "iceThreshold": 150.0,
+            "iceThreshold": 130.0,
             "id": "bossFinal",
             "kind": "BossFinal",
             "modelName": "enemyBossFinal.gltf",
