@@ -771,6 +771,10 @@ void EnemyManager::ResolveWalls(const EnemyInput& input, float deltaTime) {
             if (enemy->IsFrozen()) {
                 continue;
             }
+            // 大ボスは凍った雑魚の壁をすり抜ける（突進も普段の移動も、押し出しと横滑りをしない）
+            if (EnemyDefinitionIO::IsFinalBossKind(enemy->GetDefinition()->kind)) {
+                continue;
+            }
 
             grid_.Query(enemy->GetPosition(), enemy->GetRadius() + maxEnemyRadius_ + kGridLag, neighbors_);
             for (Enemy* wall : neighbors_) {

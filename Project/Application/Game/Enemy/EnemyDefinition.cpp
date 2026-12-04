@@ -31,6 +31,43 @@ namespace {
     std::vector<std::string> GetLaserBossExtraNames() {
         return { "keepDistance", "attackInterval", "chargeTime", "fireTime", "laserCount", "laserAngleDeg", "laserWidth" };
     }
+
+    /// <summary>
+    /// 大ボスの攻撃ごとの選ばれやすさ（重み）の名前。すべて0以下なら読み込みのエラーにする。
+    /// </summary>
+    std::vector<std::string> GetFinalBossWeightNames() {
+        return { "weightRadial", "weightLaser", "weightSpiral", "weightSweep", "weightCharge" };
+    }
+
+    /// <summary>
+    /// 大ボスだけが持つ追加の値の名前（攻撃の間の休み、重み、渦巻き弾・回転レーザー・突進の値）。
+    /// </summary>
+    std::vector<std::string> GetFinalBossOwnExtraNames() {
+        std::vector<std::string> names = { "attackRest" };
+        std::vector<std::string> weightNames = GetFinalBossWeightNames();
+        names.insert(names.end(), weightNames.begin(), weightNames.end());
+        std::vector<std::string> attackNames = {
+            "spiralTime", "spiralFireInterval", "spiralArms", "spiralTurnDeg", "spiralBulletSpeed",
+            "sweepCount", "sweepChargeTime", "sweepTime", "sweepTurnDeg", "sweepWidth",
+            "chargeWarnTime", "chargeSpeed"
+        };
+        names.insert(names.end(), attackNames.begin(), attackNames.end());
+        return names;
+    }
+
+    /// <summary>
+    /// 大ボスの重みに正の値が1つでもあるかを調べる（すべて0以下なら選べる攻撃がない）。
+    /// 必須の値があることを確かめた後に呼ぶ。
+    /// </summary>
+    /// <param name="definition">大ボスの行</param>
+    bool HasPositiveFinalBossWeight(const EnemyDefinition& definition) {
+        for (const std::string& name : GetFinalBossWeightNames()) {
+            if (definition.extras.at(name) > 0.0f) {
+                return true;
+            }
+        }
+        return false;
+    }
 }
 
 const std::vector<std::string>& EnemyDefinitionIO::GetKnownKinds() {
@@ -41,6 +78,10 @@ const std::vector<std::string>& EnemyDefinitionIO::GetKnownKinds() {
 bool EnemyDefinitionIO::IsBossKind(const std::string& kind) {
     const std::string kBossPrefix = "Boss";
     return kind.compare(0, kBossPrefix.size(), kBossPrefix) == 0;
+}
+
+bool EnemyDefinitionIO::IsFinalBossKind(const std::string& kind) {
+    return kind == "BossFinal";
 }
 
 std::vector<std::string> EnemyDefinitionIO::GetRequiredExtraNames(const std::string& kind) {
@@ -61,11 +102,13 @@ std::vector<std::string> EnemyDefinitionIO::GetRequiredExtraNames(const std::str
     if (kind == "BossLaser") {
         return GetLaserBossExtraNames();
     }
-    // 大ボスは全方位とレーザーを交互に使うので、両方の値を持つ
-    if (kind == "BossFinal") {
+    // 大ボスは5種の攻撃を抽選で使うので、全方位とレーザーの値に加えて、休み・重み・渦巻き弾・回転レーザー・突進の値を持つ
+    if (IsFinalBossKind(kind)) {
         std::vector<std::string> names = GetRadialBossExtraNames();
         std::vector<std::string> laserNames = GetLaserBossExtraNames();
         names.insert(names.end(), laserNames.begin(), laserNames.end());
+        std::vector<std::string> ownNames = GetFinalBossOwnExtraNames();
+        names.insert(names.end(), ownNames.begin(), ownNames.end());
         return names;
     }
     return {};
@@ -102,6 +145,12 @@ bool EnemyDefinitionIO::Validate(const std::vector<EnemyDefinition>& definitions
                 error = "extra value '" + name + "' is missing in row: " + def.id;
                 return false;
             }
+        }
+
+        // 大ボスは、攻撃の重みがすべて0以下だと選べる攻撃がないのでエラーにする
+        if (IsFinalBossKind(def.kind) && !HasPositiveFinalBossWeight(def)) {
+            error = "all attack weights are 0 or less in row: " + def.id;
+            return false;
         }
 
         if (def.radius <= 0.0f || def.visualScale <= 0.0f || def.moveSpeed < 0.0f || def.iceThreshold < 0.0f || def.poolSize < 0) {

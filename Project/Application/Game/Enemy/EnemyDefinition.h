@@ -46,6 +46,12 @@ namespace EnemyDefinitionIO {
     bool IsBossKind(const std::string& kind);
 
     /// <summary>
+    /// 大ボスの種類（BossFinal）かを返す。大ボスは凍った雑魚の壁をすり抜ける。
+    /// </summary>
+    /// <param name="kind">派生クラスの種類名</param>
+    bool IsFinalBossKind(const std::string& kind);
+
+    /// <summary>
     /// 種類が必須とする追加の値の名前を返す。
     /// </summary>
     /// <param name="kind">派生クラスの種類名</param>

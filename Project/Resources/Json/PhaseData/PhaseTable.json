@@ -16,7 +16,7 @@
             "bossId": "boss2",
             "maxEnemies": 60,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 2,
+            "spawnPerInterval": 1,
             "type": "Normal",
             "weights": {
                 "chase": 3.0,
@@ -40,7 +40,7 @@
             "bossId": "boss4",
             "maxEnemies": 100,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 3,
+            "spawnPerInterval": 2,
             "type": "Normal",
             "weights": {
                 "chase": 3.0,
@@ -52,7 +52,7 @@
             "bossId": "boss5",
             "maxEnemies": 150,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 4,
+            "spawnPerInterval": 3,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
@@ -64,7 +64,7 @@
             "bossId": "boss6",
             "maxEnemies": 200,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 5,
+            "spawnPerInterval": 3,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
@@ -74,9 +74,9 @@
         },
         {
             "bossId": "boss7",
-            "maxEnemies": 200,
+            "maxEnemies": 300,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 5,
+            "spawnPerInterval": 3,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
@@ -88,7 +88,7 @@
             "bossId": "boss8",
             "maxEnemies": 300,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 7,
+            "spawnPerInterval": 4,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
@@ -100,7 +100,7 @@
             "bossId": "boss9",
             "maxEnemies": 300,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 7,
+            "spawnPerInterval": 4,
             "type": "Normal",
             "weights": {
                 "chase": 1.0,
@@ -112,7 +112,7 @@
             "bossId": "bossFinal",
             "maxEnemies": 300,
             "spawnInterval": 1.0,
-            "spawnPerInterval": 5,
+            "spawnPerInterval": 4,
             "type": "Boss",
             "weights": {
                 "chase": 5.0,

@@ -12,7 +12,7 @@
         "Shot": {
             "cooldownTime": 0.20000000298023224,
             "shotCount": 1,
-            "spreadAngleDeg": 10.0
+            "spreadAngleDeg": 15.0
         },
         "blinkInterval": 0.10000000149011612,
         "initialHp": 3,
