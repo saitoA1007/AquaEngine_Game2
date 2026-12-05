@@ -23,6 +23,7 @@
 #include "Application/Game/Phase/PhaseDirector.h"
 #include "Application/Game/UI/GameHud.h"
 #include "Application/Game/UI/GameOverView.h"
+#include "Application/Game/UI/PauseView.h"
 #include "Application/Game/UI/ComboPopupView.h"
 #include "Application/Game/UI/ControlGuideView.h"
 #include "Application/Game/UI/InputDeviceTracker.h"
@@ -129,6 +130,7 @@ private: // ゲームの状態
 	ComboPopupView* comboPopupView_ = nullptr;
 	ControlGuideView* controlGuideView_ = nullptr;
 	GameOverView* gameOverView_ = nullptr;
+	PauseView* pauseView_ = nullptr;               // ポーズ画面
 	BossMarkerView* bossMarkerView_ = nullptr;     // 中ボスの目印と画面の端の矢印
 	PhaseBannerView* phaseBannerView_ = nullptr;   // 「PHASE n / 10」の表示
 	PlayerHealEffect* playerHealEffect_ = nullptr; // 自機の周りの回復のエフェクト
@@ -143,6 +145,9 @@ private: // ゲームの状態
 
 	// 終わりの表示で行き先が決まり、幕が閉じ切るのを待っているか。Initializeで戻す
 	bool isLeaving_ = false;
+
+	// ポーズ中か（ポーズ画面から出ていく間も立てたまま）。Initializeで戻す
+	bool isPaused_ = false;
 
 	// ヒットストップの残り時間（秒。止まらない時間で減る）。0より大きい間はゲームの世界を止める。Initializeで戻す
 	float hitStopTimer_ = 0.0f;
@@ -254,11 +259,38 @@ private:
 	void FinishIntro();
 
 	/// <summary>
-	/// 終わりの表示で選ばれた行き先へ向けて、幕を閉じ始める。文字を出す部品を隠すか薄める
-	/// （幕は文字を隠せないため）。シーンは幕が閉じ切ってから終える。
+	/// 終わりの表示かポーズ画面で選ばれた行き先へ向けて、幕を閉じ始める。文字を出す部品を隠すか薄める
+	/// （幕は文字を隠せないため）。シーンは幕が閉じ切ってから終える（UpdateLeaving）。
 	/// </summary>
 	/// <param name="choice">選ばれた行き先</param>
 	void StartLeaving(GameEndChoice choice);
+
+	/// <summary>
+	/// 行き先が決まった後、幕が閉じ切ったらシーンを終える（フェードを挟んで次のシーンが作られる）。
+	/// 終わりの表示からでもポーズ画面からでも同じように見る。
+	/// </summary>
+	void UpdateLeaving();
+
+	/// <summary>
+	/// ポーズ画面を開けるかを返す。自機を操作できる間だけ開ける。
+	/// 開始のワンクッション、ゲームが終わった後、幕が閉じる間は開けない。開けない条件はこの関数だけに置く。
+	/// </summary>
+	bool CanOpenPause() const;
+
+	/// <summary>
+	/// ポーズの入力（Pause）とポーズ画面の選択を見て、開く・閉じる・出ていくを決める。CheckGameEndの後に呼ぶ。
+	/// </summary>
+	void UpdatePause();
+
+	/// <summary>
+	/// ポーズ画面を開く。ゲームの時間を止め（UpdateTimeScale）、入力と振動を止め、文字を出す部品を隠す（暗い板の上に文字が残るため）。
+	/// </summary>
+	void OpenPause();
+
+	/// <summary>
+	/// ポーズ画面を閉じ、すぐにゲームを再開する。入力を戻し、隠した文字を出す部品を戻す。
+	/// </summary>
+	void ClosePause();
 
 	/// <summary>
 	/// プレイヤーの情報を敵へ渡して更新し、結果（被弾と押し戻し）をプレイヤーへ反映する。
@@ -310,7 +342,7 @@ private:
 
 	/// <summary>
 	/// ゲームのタイムスケールを決める。FpsCounter::SetTimeScaleを呼ぶのはこの関数だけにする。
-	/// ヒットストップ中（IsHitStopping）は0。ゲームが終わった後は、ゲームオーバーの演出の速さ（スローの間だけ0より大きい。クリアは0）。それ以外は1。
+	/// ポーズ中は0。ヒットストップ中（IsHitStopping）は0。ゲームが終わった後は、ゲームオーバーの演出の速さ（スローの間だけ0より大きい。クリアは0）。それ以外は1。
 	/// </summary>
 	void UpdateTimeScale();
 
@@ -339,7 +371,8 @@ private:
 	void UpdateDefeat();
 
 	/// <summary>
-	/// 終わりの表示で行き先が選ばれたら、遷移先を決めて幕を閉じ始め、閉じ切ったらシーンを終了する（やり直すはGame、タイトルへはTitle）。
+	/// 終わりの表示で行き先が選ばれたら、遷移先を決めて幕を閉じ始める（やり直すはGame、タイトルへはTitle）。
+	/// 幕が閉じ切ってからの終了はUpdateLeavingが見る。
 	/// </summary>
 	void UpdateGameEnd();
 

@@ -38,6 +38,9 @@ void GameScene::Initialize() {
 	isLeaving_ = false;
 	nextSceneName_ = kGameSceneName;
 
+	// デバッグのリセットでポーズのまま始まらないよう、ポーズを戻す（ポーズ画面は作り直される）
+	isPaused_ = false;
+
 	// 振動を作り直す。前回の振動は破棄時に止まる
 	padVibration_ = std::make_unique<PadVibration>(inputCommand_);
 
@@ -128,15 +131,23 @@ void GameScene::Update() {
 	// 開始のワンクッションの間は、カメラが降り切るのを待つ
 	UpdateIntro();
 
-	// 終わりの条件を判定する。終わっている間は行き先の選択を見る
-	CheckGameEnd();
+	// 終わりの条件を判定する（ポーズ中は判定しない。デバッグのクリアでポーズのまま終わらないため）
+	if (!isPaused_) {
+		CheckGameEnd();
+	}
+
+	// ポーズの開け閉めと、ポーズ画面の選択を見る。終わった後は開かないので、終わりの判定の後に呼ぶ
+	UpdatePause();
+
+	// 終わっている間は行き先の選択を見る。行き先が決まった後は幕が閉じ切るのを待つ
 	UpdateGameEnd();
+	UpdateLeaving();
 
 	// 止めるかどうかをタイムスケールへ反映する
 	UpdateTimeScale();
 
-	// そのフレームの振動を出す（命中と被弾は発生時に要求済み）。ゲームオーバー中は振動を止めたままにする
-	if (!IsGameStopped()) {
+	// そのフレームの振動を出す（命中と被弾は発生時に要求済み）。ゲームオーバー中とポーズ中は振動を止めたままにする
+	if (!IsGameStopped() && !isPaused_) {
 		padVibration_->Update();
 	}
 
@@ -414,6 +425,9 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// ゲームオーバーの表示（幕の次に手前に重ねる）
 	gameOverView_ = gameObjectManager_->AddObject<GameOverView>(inputCommand_, fontManager_, whiteTextureHandle_, controlGuideTextures_);
 
+	// ポーズ画面（終わりの表示と同じ絵を使う。幕より奥に置くため幕より前に作る）
+	pauseView_ = gameObjectManager_->AddObject<PauseView>(inputCommand_, fontManager_, whiteTextureHandle_, controlGuideTextures_);
+
 	// 氷の幕（一番手前の絵にするため最後に作る）。前のシーンから閉じたまま来たときは閉じた幕から始まる
 	curtain_ = gameObjectManager_->AddObject<SceneCurtainView>(curtainTextures_);
 }
@@ -443,6 +457,12 @@ void GameScene::UpdateHitStop() {
 }
 
 void GameScene::UpdateTimeScale() {
+	// ポーズ中（ポーズ画面から出ていく間も）はゲームの世界を止める。ポーズ画面は止まらない時間で動く
+	if (isPaused_) {
+		FpsCounter::SetTimeScale(0.0f);
+		return;
+	}
+
 	// ヒットストップの間はゲームの世界を止める。UIの動きは止まらない時間で進む
 	if (IsHitStopping()) {
 		FpsCounter::SetTimeScale(0.0f);
@@ -531,15 +551,8 @@ void GameScene::UpdateDefeat() {
 }
 
 void GameScene::UpdateGameEnd() {
-	if (!isGameEnded_) {
-		return;
-	}
-
-	// 行き先が決まった後は、幕が閉じ切ってからシーンを終える（フェードを挟んで次のシーンが作られる）
-	if (isLeaving_) {
-		if (curtain_->IsClosed()) {
-			isFinished_ = true;
-		}
+	// 行き先が決まった後は、幕が閉じ切るのを待つだけ（UpdateLeaving）
+	if (!isGameEnded_ || isLeaving_) {
 		return;
 	}
 
@@ -565,7 +578,92 @@ void GameScene::StartLeaving(GameEndChoice choice) {
 	itemManager_->SetLabelVisible(false);
 	phaseBannerView_->SetVisible(false);
 	controlGuideView_->SetVisible(false);
-	gameOverView_->FadeOutTexts(curtain_->GetRemainingCloseTime());
+
+	// 出ていく元（終わりの表示かポーズ画面）の文字を薄める。開いていない方は描かれないので、両方に伝えてよい
+	float fadeTime = curtain_->GetRemainingCloseTime();
+	gameOverView_->FadeOutTexts(fadeTime);
+	pauseView_->FadeOutTexts(fadeTime);
+}
+
+void GameScene::UpdateLeaving() {
+	if (!isLeaving_) {
+		return;
+	}
+
+	// 幕が閉じ切ってからシーンを終える（フェードを挟んで次のシーンが作られる）
+	if (curtain_->IsClosed()) {
+		isFinished_ = true;
+	}
+}
+
+bool GameScene::CanOpenPause() const {
+	// 自機を操作できる間だけ開ける。開始のワンクッション、ゲームが終わった後（ゲームオーバーの演出・終わりの表示・クリア）、幕が閉じる間は開けない。
+	// 大ボス戦の登場・撃破の演出の間の条件は、演出のクラス（C9）ができたときにここへ足す
+	if (isIntroActive_ || isGameEnded_ || isLeaving_) {
+		return false;
+	}
+	return true;
+}
+
+void GameScene::UpdatePause() {
+	// 出ていく途中は、幕が閉じ切るのを待つだけ
+	if (isLeaving_) {
+		return;
+	}
+
+	bool isPausePressed = inputCommand_->IsCommandActive("Pause");
+
+	// 閉じているときは、開けるときだけ開く（開けないときは押しても何も起きない）
+	if (!isPaused_) {
+		if (isPausePressed && CanOpenPause()) {
+			OpenPause();
+		}
+		return;
+	}
+
+	// 開いているときは、ポーズの入力か「つづける」で閉じる
+	PauseChoice choice = pauseView_->GetChoice();
+	if (isPausePressed || choice == PauseChoice::kContinue) {
+		ClosePause();
+		return;
+	}
+
+	// 「やり直す」「タイトルへ」は、終わりの表示と同じ流れで幕を閉じて出ていく（時間は止めたまま）
+	if (choice == PauseChoice::kRetry) {
+		StartLeaving(GameEndChoice::kRetry);
+		return;
+	}
+	if (choice == PauseChoice::kTitle) {
+		StartLeaving(GameEndChoice::kTitle);
+	}
+}
+
+void GameScene::OpenPause() {
+	isPaused_ = true;
+	pauseView_->Open();
+
+	// 狙いも撃つのも止め、振動を止める（振動はゲームの時間で進むため、止めないと鳴り続ける）
+	player_->SetInputEnabled(false);
+	padVibration_->Stop();
+
+	// 2Dは全部の絵の後に全部の文字を描くため、暗い板の上に残る文字を出す部品を隠す（状態は消えない）
+	comboPopupView_->SetVisible(false);
+	itemManager_->SetLabelVisible(false);
+	phaseBannerView_->SetVisible(false);
+	controlGuideView_->SetVisible(false);
+}
+
+void GameScene::ClosePause() {
+	// すぐに再開する（板と文字のフェードアウトと同時にゲームが動く）
+	isPaused_ = false;
+	pauseView_->Close();
+	player_->SetInputEnabled(true);
+
+	// 隠した部品を戻す。止まっていた時間なので、HIT表示やフェーズの表示は続きから出る
+	comboPopupView_->SetVisible(true);
+	itemManager_->SetLabelVisible(true);
+	phaseBannerView_->SetVisible(true);
+	controlGuideView_->SetVisible(true);
 }
 
 void GameScene::UpdateHud() {
@@ -664,6 +762,9 @@ void GameScene::InputRegisterCommand() {
 	// 選択の上下（W・S、↑・↓、十字キー）。押した瞬間だけ有効。スティックはGameOverViewが倒した瞬間を見分ける
 	inputCommand_->RegisterCommand("MenuUp", { KeyBinding{ DIK_W, PressType::kTrigger }, KeyBinding{ DIK_UP, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_UP, PressType::kTrigger } });
 	inputCommand_->RegisterCommand("MenuDown", { KeyBinding{ DIK_S, PressType::kTrigger }, KeyBinding{ DIK_DOWN, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_DPAD_DOWN, PressType::kTrigger } });
+
+	// ポーズの開け閉め（ESCとパッドのSTART）。押した瞬間だけ有効
+	inputCommand_->RegisterCommand("Pause", { KeyBinding{ DIK_ESCAPE, PressType::kTrigger }, PadButtonBinding{ XINPUT_GAMEPAD_START, PressType::kTrigger } });
 
 	// 最後に触った入力の判定用。TitleSceneも同じ名前で登録する
 	InputDeviceTracker::RegisterCommands(inputCommand_);

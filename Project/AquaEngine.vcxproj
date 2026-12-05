@@ -228,6 +228,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\UI\HpHudView.cpp" />
     <ClCompile Include="Application\Game\UI\HpShardPile.cpp" />
     <ClCompile Include="Application\Game\UI\GameOverView.cpp" />
+    <ClCompile Include="Application\Game\UI\PauseView.cpp" />
     <ClCompile Include="Application\Game\UI\TitleView.cpp" />
     <ClCompile Include="Application\Game\UI\ComboPopupView.cpp" />
     <ClCompile Include="Application\Game\UI\BossMarkerView.cpp" />
@@ -694,6 +695,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\UI\HpHudView.h" />
     <ClInclude Include="Application\Game\UI\HpShardPile.h" />
     <ClInclude Include="Application\Game\UI\GameOverView.h" />
+    <ClInclude Include="Application\Game\UI\PauseView.h" />
     <ClInclude Include="Application\Game\UI\TitleView.h" />
     <ClInclude Include="Application\Game\UI\ComboPopupView.h" />
     <ClInclude Include="Application\Game\UI\BossMarkerView.h" />
