@@ -102,6 +102,15 @@ void PhaseDirector::JumpToPhase(int32_t phase) {
     StartBossWait();
 }
 
+void PhaseDirector::StartAtFinalBoss() {
+    phase_ = GetPhaseCount();
+    isCleared_ = false;
+
+    // 待ち時間は終えたことにして、数え始めた最初の更新で大ボスを出す
+    StartBossWait();
+    bossTimer_ = bossDelay_;
+}
+
 void PhaseDirector::StartBossWait() {
     bossState_ = BossState::kWaiting;
     bossTimer_ = 0.0f;

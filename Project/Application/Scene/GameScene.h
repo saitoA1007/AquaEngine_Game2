@@ -148,8 +148,11 @@ private: // ゲームの状態
 	ClearIceDustEffect* clearIceDustEffect_ = nullptr; // クリアの画面でフィールドに舞う氷の粒
 	BossCrackView* bossCrackView_ = nullptr;           // 大ボスの撃破の光る割れ目の板
 
-	// 開始のワンクッション（カメラが降りて核が現れる）の途中か。Initializeで立てる
+	// 開始のワンクッション（カメラが降りて核が現れる）か、大ボス戦から始め直した直後（大ボスが出るまで）の途中か。Initializeで立てる
 	bool isIntroActive_ = false;
+
+	// 大ボス戦から始め直したシーンか（C10）。Initializeで、BossRetryRecordの頼みを読んで決める
+	bool isBossRetry_ = false;
 
 	// ゲームが終わって（ゲームオーバーかクリア）、終わりの表示中か。Initializeで戻す
 	bool isGameEnded_ = false;
@@ -272,7 +275,15 @@ private:
 	void StartIntro();
 
 	/// <summary>
+	/// 大ボス戦から始め直す（C10）。開始のワンクッションの代わりに呼ぶ。閉じた幕を開き、入力を切り、
+	/// 自機のアイテムの数を大ボス戦に着いた時の数へ戻し（HPは新しい自機なので満タン）、最後のフェーズから始める。
+	/// 大ボスは幕が開き切ってから出し（UpdateIntro）、そのまま登場の演出になる。
+	/// </summary>
+	void StartBossRetry();
+
+	/// <summary>
 	/// 開始のワンクッションの間、カメラが降り切るのを待ち、降り切ったらFinishIntroを呼ぶ。
+	/// 大ボス戦から始め直したときは、幕が開き切ったら大ボスの待ちを再開する（次の更新で大ボスが出る）。
 	/// 操作方法のパネルは、幕が開き切ってから出す。
 	/// </summary>
 	void UpdateIntro();
@@ -296,7 +307,8 @@ private:
 	void UpdateBossIntro();
 
 	/// <summary>
-	/// 大ボスの登場の演出を終える。昇る見た目を戻し、入力と中ボスの目印を戻し、「FINAL PHASE」（と足元の衝撃波）を出す。世界はUpdateTimeScaleで動き出す。
+	/// 大ボスの登場の演出を終える。昇る見た目を戻し、入力と中ボスの目印を戻し、最後のフェーズの出現ルールを渡し、
+	/// 「FINAL PHASE」（と足元の衝撃波）を出す。世界はUpdateTimeScaleで動き出す。
 	/// </summary>
 	void FinishBossIntro();
 
@@ -337,6 +349,7 @@ private:
 	/// <summary>
 	/// 終わりの表示かポーズ画面で選ばれた行き先へ向けて、幕を閉じ始める。文字を出す部品を隠すか薄める
 	/// （幕は文字を隠せないため）。シーンは幕が閉じ切ってから終える（UpdateLeaving）。
+	/// 「ボス戦から」は次のGameSceneへの頼みを残し、それ以外の行き先では大ボス戦の記録を消す（C10）。
 	/// </summary>
 	/// <param name="choice">選ばれた行き先</param>
 	void StartLeaving(GameEndChoice choice);
@@ -448,7 +461,7 @@ private:
 	void UpdateDefeat();
 
 	/// <summary>
-	/// 終わりの表示で行き先が選ばれたら、遷移先を決めて幕を閉じ始める（やり直すはGame、タイトルへはTitle）。
+	/// 終わりの表示で行き先が選ばれたら、遷移先を決めて幕を閉じ始める（ボス戦からとやり直すはGame、タイトルへはTitle）。
 	/// 幕が閉じ切ってからの終了はUpdateLeavingが見る。
 	/// </summary>
 	void UpdateGameEnd();

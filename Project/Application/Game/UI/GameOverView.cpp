@@ -26,6 +26,7 @@ void GameOverView::RegisterDebugParameters() {
     RegisterTimeParameters();
     RegisterTitleParameters();
     RegisterOptionParameters();
+    RegisterBossRetryOptionParameters();
     RegisterScreenParameters();
     RegisterClearParameters();
     debugParam_->Apply();
@@ -66,6 +67,14 @@ void GameOverView::RegisterOptionParameters() {
     debugParam_->Register("markerFaceColor", markerFaceColor_, 11, kOptionGroup);
     debugParam_->Register("markerRimColor", markerRimColor_, 12, kOptionGroup);
     debugParam_->Register("stickThreshold", stickThreshold_, 13, kOptionGroup);
+}
+
+void GameOverView::RegisterBossRetryOptionParameters() {
+    const std::string kBossOptionGroup = "BossRetryOption";
+    debugParam_->Register("optionPosition", bossOptionPosition_, 0, kBossOptionGroup);
+    debugParam_->Register("optionSpacing", bossOptionSpacing_, 1, kBossOptionGroup);
+    debugParam_->Register("panelSize", bossPanelSize_, 2, kBossOptionGroup);
+    debugParam_->Register("panelOffset", bossPanelOffset_, 3, kBossOptionGroup);
 }
 
 void GameOverView::RegisterScreenParameters() {
@@ -121,16 +130,20 @@ void GameOverView::CreateViews(const Font* font, uint32_t whiteTextureHandle, co
     // 見出しの文字はOpenで切り替える。文字はすべて中心を基準にする
     titleText_ = std::make_unique<OutlinedText>(font, "GAME OVER", kTitleMaxLength);
     titleText_->SetAnchor({ 0.5f, 0.5f });
+    bossRetryText_ = std::make_unique<OutlinedText>(font, "ボス戦から", kOptionMaxLength);
+    bossRetryText_->SetAnchor({ 0.5f, 0.5f });
     retryText_ = std::make_unique<OutlinedText>(font, "やり直す", kOptionMaxLength);
     retryText_->SetAnchor({ 0.5f, 0.5f });
     backToTitleText_ = std::make_unique<OutlinedText>(font, "タイトルへ", kOptionMaxLength);
     backToTitleText_->SetAnchor({ 0.5f, 0.5f });
 }
 
-void GameOverView::Open(GameEndType endType) {
+void GameOverView::Open(GameEndType endType, bool hasBossRetry) {
     isOpen_ = true;
     choice_ = GameEndChoice::kNone;
-    selectedOption_ = Option::kRetry;
+    hasBossRetry_ = hasBossRetry;
+    selectedOption_ = GetTopOption();
+    retryText_->SetText(hasBossRetry ? "最初から" : "やり直す");
     endType_ = endType;
     timer_ = 0.0f;
 
@@ -193,15 +206,26 @@ void GameOverView::UpdateSelection() {
     bool isDown = isStickDown || inputCommand_->IsCommandActive(kMenuDownCommand);
 
     // 端で止める。1回の入力で1段だけ動かす
-    if (isUp) {
-        selectedOption_ = Option::kRetry;
-    } else if (isDown) {
-        selectedOption_ = Option::kTitle;
+    if (isUp && selectedOption_ != GetTopOption()) {
+        selectedOption_ = static_cast<Option>(static_cast<int32_t>(selectedOption_) - 1);
+    } else if (isDown && selectedOption_ != Option::kTitle) {
+        selectedOption_ = static_cast<Option>(static_cast<int32_t>(selectedOption_) + 1);
     }
 
     // 決定で、選んでいる項目を行き先として確定する
-    if (inputCommand_->IsCommandActive(kDecideCommand)) {
-        choice_ = (selectedOption_ == Option::kRetry) ? GameEndChoice::kRetry : GameEndChoice::kTitle;
+    if (!inputCommand_->IsCommandActive(kDecideCommand)) {
+        return;
+    }
+    switch (selectedOption_) {
+    case Option::kBossRetry:
+        choice_ = GameEndChoice::kBossRetry;
+        break;
+    case Option::kRetry:
+        choice_ = GameEndChoice::kRetry;
+        break;
+    case Option::kTitle:
+        choice_ = GameEndChoice::kTitle;
+        break;
     }
 }
 
@@ -306,46 +330,73 @@ bool GameOverView::UpdateClearGlintFrame() {
     return true;
 }
 
-void GameOverView::UpdateOptions(float textAlpha) {
-    // 選択肢は待ち時間のあとに現れる
-    float optionFade = (std::clamp)((timer_ - retryWaitTime_) / (std::max)(fadeInTime_, 0.01f), 0.0f, 1.0f);
+OutlinedText* GameOverView::GetOptionText(Option option) const {
+    switch (option) {
+    case Option::kBossRetry:
+        return bossRetryText_.get();
+    case Option::kRetry:
+        return retryText_.get();
+    default:
+        return backToTitleText_.get();
+    }
+}
 
+Vector2 GameOverView::CalcOptionPosition(Option option) const {
+    Vector2 top = hasBossRetry_ ? bossOptionPosition_ : optionPosition_;
+    float spacing = hasBossRetry_ ? bossOptionSpacing_ : optionSpacing_;
+    int32_t row = static_cast<int32_t>(option) - static_cast<int32_t>(GetTopOption());
+    return { top.x, top.y + spacing * static_cast<float>(row) };
+}
+
+void GameOverView::UpdateOptionPanel(float optionFade) {
     // 後ろの砕けた氷の板（操作方法のパネルと同じ絵）
-    Vector2 panelCenter = { optionPosition_.x + panelOffset_.x, optionPosition_.y + panelOffset_.y };
+    Vector2 top = CalcOptionPosition(GetTopOption());
+    Vector2 offset = hasBossRetry_ ? bossPanelOffset_ : panelOffset_;
+    Vector2 size = hasBossRetry_ ? bossPanelSize_ : panelSize_;
+    Vector2 panelCenter = { top.x + offset.x, top.y + offset.y };
     panelFace_->position_ = panelCenter;
-    panelFace_->size_ = panelSize_;
+    panelFace_->size_ = size;
     panelFace_->color_ = { panelColor_.x, panelColor_.y, panelColor_.z, panelColor_.w * optionFade };
     panelFace_->Update();
     panelEdge_->position_ = panelCenter;
-    panelEdge_->size_ = panelSize_;
+    panelEdge_->size_ = size;
     panelEdge_->color_ = { panelEdgeColor_.x, panelEdgeColor_.y, panelEdgeColor_.z, panelEdgeColor_.w * optionFade };
     panelEdge_->Update();
+}
+
+void GameOverView::UpdateOptions(float textAlpha) {
+    // 選択肢は待ち時間のあとに現れる
+    float optionFade = (std::clamp)((timer_ - retryWaitTime_) / (std::max)(fadeInTime_, 0.01f), 0.0f, 1.0f);
+    UpdateOptionPanel(optionFade);
 
     // 選んでいる項目は白、選んでいない項目は灰青
-    bool isRetrySelected = (selectedOption_ == Option::kRetry);
     OutlinedText::Style selectedStyle;
     selectedStyle.color = selectedColor_;
     OutlinedText::Style unselectedStyle;
     unselectedStyle.color = unselectedColor_;
 
-    Vector2 retryPosition = optionPosition_;
-    Vector2 backToTitlePosition = { optionPosition_.x, optionPosition_.y + optionSpacing_ };
-    retryText_->SetFontSize(optionSize_);
-    retryText_->Update(retryPosition, isRetrySelected ? selectedStyle : unselectedStyle, optionFade * textAlpha);
-    backToTitleText_->SetFontSize(optionSize_);
-    backToTitleText_->Update(backToTitlePosition, isRetrySelected ? unselectedStyle : selectedStyle, optionFade * textAlpha);
+    // 一番上の選択肢から順に置く
+    for (int32_t i = static_cast<int32_t>(GetTopOption()); i <= static_cast<int32_t>(Option::kTitle); ++i) {
+        Option option = static_cast<Option>(i);
+        OutlinedText* text = GetOptionText(option);
+        text->SetFontSize(optionSize_);
+        text->Update(CalcOptionPosition(option), option == selectedOption_ ? selectedStyle : unselectedStyle, optionFade * textAlpha);
+    }
 
+    UpdateMarker(optionFade * textAlpha);
+}
+
+void GameOverView::UpdateMarker(float alpha) {
     // 印は選んでいる項目の左に置く。文字の幅はSetFontSizeの後で測る
-    OutlinedText* selectedText = isRetrySelected ? retryText_.get() : backToTitleText_.get();
-    const Vector2& selectedPosition = isRetrySelected ? retryPosition : backToTitlePosition;
-    Vector2 markerCenter = { selectedPosition.x - selectedText->GetSize().x * 0.5f - markerGap_ - markerSize_ * 0.5f, selectedPosition.y };
+    Vector2 selectedPosition = CalcOptionPosition(selectedOption_);
+    Vector2 markerCenter = { selectedPosition.x - GetOptionText(selectedOption_)->GetSize().x * 0.5f - markerGap_ - markerSize_ * 0.5f, selectedPosition.y };
     markerFace_->position_ = markerCenter;
     markerFace_->size_ = { markerSize_, markerSize_ };
-    markerFace_->color_ = { markerFaceColor_.x, markerFaceColor_.y, markerFaceColor_.z, markerFaceColor_.w * optionFade * textAlpha };
+    markerFace_->color_ = { markerFaceColor_.x, markerFaceColor_.y, markerFaceColor_.z, markerFaceColor_.w * alpha };
     markerFace_->Update();
     markerRim_->position_ = markerCenter;
     markerRim_->size_ = { markerSize_, markerSize_ };
-    markerRim_->color_ = { markerRimColor_.x, markerRimColor_.y, markerRimColor_.z, markerRimColor_.w * optionFade * textAlpha };
+    markerRim_->color_ = { markerRimColor_.x, markerRimColor_.y, markerRimColor_.z, markerRimColor_.w * alpha };
     markerRim_->Update();
 }
 
@@ -377,6 +428,9 @@ void GameOverView::Draw() {
     // 文字は絵より上に描かれる（エンジンの保証ではなく、現在の描画の順）
     titleText_->Submit(renderQueue_);
     if (isOptionShown) {
+        if (hasBossRetry_) {
+            bossRetryText_->Submit(renderQueue_);
+        }
         retryText_->Submit(renderQueue_);
         backToTitleText_->Submit(renderQueue_);
     }

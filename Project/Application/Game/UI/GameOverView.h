@@ -22,15 +22,17 @@ enum class GameEndType {
 /// 終わったあとに選ばれた行き先。
 /// </summary>
 enum class GameEndChoice {
-    kNone,   // まだ選ばれていない
-    kRetry,  // やり直す（Gameシーンを最初から）
-    kTitle,  // タイトルへ
+    kNone,      // まだ選ばれていない
+    kBossRetry, // ボス戦から（Gameシーンを大ボス戦から。C10）
+    kRetry,     // やり直す・最初から（Gameシーンを最初から）
+    kTitle,     // タイトルへ
 };
 
 /// <summary>
 /// ゲームの終わりの表示（C7で作り直し）。画面に暗い紺の半透明の板を重ね、凍った文字の見出し（GAME OVER / CLEAR）を
 /// 少し大きい所から縮みながら出す。待ち時間のあとに、操作方法のパネルと同じ砕けた氷の板の上へ「やり直す」「タイトルへ」を縦に並べ、
 /// 選んでいる項目は白と左の六角キーの印、選んでいない項目は灰青で示す。上下で選び、決定で行き先を確定する。
+/// 大ボス戦に着いてからのゲームオーバー（C10）は「ボス戦から」「最初から」「タイトルへ」の3つになる。位置と板の大きさは別の調整値（BossRetryOption）。
 /// ゲームオーバーの凍り付きの間は、画面全体に淡い水色を薄く重ねる（PlayFreeze）。
 /// クリア（C9「氷の世界が輝く」）では、暗い紺の板を薄くし、淡い白水色の光を画面に重ね、「CLEAR」の後ろに光る氷の板を置いて、
 /// 板の上に斜めのきらめきの帯を間を空けて走らせる（UpdateClear。調整値「Clear」）。
@@ -63,10 +65,11 @@ public:
     void Draw() override;
 
     /// <summary>
-    /// 表示を始める。待ち時間を0から数え、「やり直す」を選んだ状態にする。
+    /// 表示を始める。待ち時間を0から数え、一番上の選択肢を選んだ状態にする。
     /// </summary>
     /// <param name="endType">ゲームの終わり方。見出しが決まる。</param>
-    void Open(GameEndType endType);
+    /// <param name="hasBossRetry">「ボス戦から」を加えた3つの選択肢にするか。falseなら「やり直す」「タイトルへ」の2つ。</param>
+    void Open(GameEndType endType, bool hasBossRetry);
 
     /// <summary>
     /// ゲームオーバーの凍り付きの入りで呼ぶ。画面全体に淡い水色をfreezeTintTimeの間に薄く重ねていく（色が抜けたように見せる）。
@@ -90,8 +93,9 @@ public:
     GameEndChoice GetChoice() const { return choice_; }
 
 private:
-    // 選択肢の並び（上から）
+    // 選択肢の並び（上から）。kBossRetryは「ボス戦から」を出すときだけ使う
     enum class Option {
+        kBossRetry,
         kRetry,
         kTitle,
     };
@@ -116,6 +120,11 @@ private:
     /// 選択肢と板と印の調整値を登録する。
     /// </summary>
     void RegisterOptionParameters();
+
+    /// <summary>
+    /// 「ボス戦から」を加えた3つの選択肢のときの、位置と板の大きさの調整値を登録する（サブグループ「BossRetryOption」）。
+    /// </summary>
+    void RegisterBossRetryOptionParameters();
 
     /// <summary>
     /// 画面に重ねる板の調整値を登録する。
@@ -180,6 +189,33 @@ private:
     void UpdateOptions(float textAlpha);
 
     /// <summary>
+    /// 今出している中で、一番上の選択肢を返す。
+    /// </summary>
+    Option GetTopOption() const { return hasBossRetry_ ? Option::kBossRetry : Option::kRetry; }
+
+    /// <summary>
+    /// 選択肢の文字を返す。
+    /// </summary>
+    OutlinedText* GetOptionText(Option option) const;
+
+    /// <summary>
+    /// 選択肢の中心（画面座標）を返す。一番上の位置から、並びの順に間隔を空ける。
+    /// </summary>
+    Vector2 CalcOptionPosition(Option option) const;
+
+    /// <summary>
+    /// 選択肢の後ろの板を置く。3つのときは位置と大きさの調整値が変わる。
+    /// </summary>
+    /// <param name="optionFade">選択肢の現れ具合（0〜1）</param>
+    void UpdateOptionPanel(float optionFade);
+
+    /// <summary>
+    /// 選んでいる項目の左に印を置く。文字の大きさを設定した後に呼ぶ。
+    /// </summary>
+    /// <param name="alpha">印の濃さの倍率（0〜1）</param>
+    void UpdateMarker(float alpha);
+
+    /// <summary>
     /// 幕が閉じる間に薄める、文字の濃さの倍率（0〜1）を返す。薄め始めていなければ1。
     /// </summary>
     float CalcTextAlpha() const;
@@ -221,6 +257,12 @@ private:
     Vector4 markerRimColor_ = { 0.4f, 0.8f, 1.0f, 1.0f };    // 印の縁（水色）
     float stickThreshold_ = 0.5f;                         // スティックを倒したと見なすしきい値（0〜1）
 
+    // 調整値（「ボス戦から」を加えた3つの選択肢のとき。C10）
+    Vector2 bossOptionPosition_ = { 640.0f, 400.0f };     // 一番上の選択肢の中心（画面座標）（仮）
+    float bossOptionSpacing_ = 70.0f;                     // 選択肢の縦の間隔（px）（仮）
+    Vector2 bossPanelSize_ = { 380.0f, 270.0f };          // 選択肢の後ろの板の大きさ（px）（仮）
+    Vector2 bossPanelOffset_ = { 0.0f, 70.0f };           // 板の中心の、一番上の選択肢の中心からのずれ（px）（仮）
+
     // 調整値（画面に重ねる板）
     Vector4 dimColor_ = { 0.02f, 0.04f, 0.12f, 0.55f };   // 画面を暗くする板（暗い紺の半透明）（仮）
     Vector4 freezeTintColor_ = { 0.75f, 0.9f, 1.0f, 0.2f }; // 凍り付きで画面に重ねる淡い水色（アルファが濃さ）（仮）
@@ -253,6 +295,7 @@ private:
     bool isOpen_ = false;                       // 表示中か
     GameEndChoice choice_ = GameEndChoice::kNone;  // 選ばれた行き先
     Option selectedOption_ = Option::kRetry;    // 今選んでいる項目
+    bool hasBossRetry_ = false;                 // 「ボス戦から」を加えた3つの選択肢を出すか
     GameEndType endType_ = GameEndType::kGameOver; // 終わり方
     float timer_ = 0.0f;                        // 開いてからの経過時間（秒）
     float previousStickY_ = 0.0f;               // 前のフレームの左スティックの上下（倒した瞬間の判定に使う）
@@ -276,7 +319,8 @@ private:
     std::unique_ptr<GameEngine::Sprite> clearSlab_;     // クリアの「CLEAR」の後ろの光る氷の板
     std::unique_ptr<GameEngine::Sprite> clearGlint_;    // クリアの板の上を走るきらめきの帯
     std::unique_ptr<OutlinedText> titleText_;           // 見出し
-    std::unique_ptr<OutlinedText> retryText_;           // 「やり直す」
+    std::unique_ptr<OutlinedText> bossRetryText_;       // 「ボス戦から」
+    std::unique_ptr<OutlinedText> retryText_;           // 「やり直す」（3つの選択肢のときは「最初から」）
     std::unique_ptr<OutlinedText> backToTitleText_;     // 「タイトルへ」
 
     // 調整値の機能

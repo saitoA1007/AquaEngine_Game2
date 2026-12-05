@@ -247,6 +247,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Item\ItemView.cpp" />
     <ClCompile Include="Application\Game\UI\OutlinedText.cpp" />
     <ClCompile Include="Application\Game\UI\InputDeviceTracker.cpp" />
+    <ClCompile Include="Application\Game\Phase\BossRetryRecord.cpp" />
     <ClCompile Include="Application\Game\UI\ControlGuideView.cpp" />
     <ClCompile Include="Application\Game\UI\SpriteOrderAnchor.cpp" />
     <ClCompile Include="Application\Scene\Transition\Fade.cpp" />
@@ -720,6 +721,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Item\ItemView.h" />
     <ClInclude Include="Application\Game\UI\OutlinedText.h" />
     <ClInclude Include="Application\Game\UI\InputDeviceTracker.h" />
+    <ClInclude Include="Application\Game\Phase\BossRetryRecord.h" />
     <ClInclude Include="Application\Game\UI\ControlGuideView.h" />
     <ClInclude Include="Application\Game\UI\SpriteOrderAnchor.h" />
     <ClInclude Include="Application\Game\Enemy\EnemyManager.h" />

@@ -44,7 +44,8 @@
 2. スロー: 世界を0.25倍(`defeatSlowScale`)で1.2秒(`defeatSlowTime`、止まらない時間)。その間にカメラが自機へ寄る(距離25→15、止まらない時間で)。
 3. スローに入った瞬間、冷気の核が大きく砕けて自機が消える(欠片は普段より大きい`defeatShardRadius`)。丸影も一緒に消す(U3の「終わりでも消さない」の例外)。
 4. 凍り付き: スローが終わったら世界を止め、0.8秒で画面の端から霜が張る(幕を途中まで閉じる)。画面全体に淡い水色を薄く重ねて、色が抜けたように見せる(グレースケールのポストエフェクトは切り替えしかなく、共有のポストエフェクトの設定も変えないため)。
-5. 「GAME OVER」: 霜の白に近い淡い水色(0.85, 0.95, 1.0)、縁は暗い紺(`OutlinedText`)。少し大きい所から縮みながら現れ、0.3秒後に文字へ割れ目が入る。後ろの黒い板は暗い紺の半透明に。
+5. 「GAME OVER」: 霜の白に近い淡い水色(0.85, 0.95, 1.0)、縁は暗い紺(`OutlinedText`)。少し大きい所から縮みながら現れる。後ろの黒い板は暗い紺の半透明に。
+   - 2026-12-06: 確定設計の「0.3秒後に文字へ割れ目が入る」は取りやめた。代わりの「後ろに割れた氷の板」(C7b)も作らない(「実装の記録」の「設計から変えた所・作らなかった所」)。
 6. 選択肢: 1秒後に「やり直す/タイトルへ」。後ろに操作パネルと同じ砕けた氷の板。選んでいる項目は白+水色の印(六角キーの絵)、選んでいない項目は灰青。
 7. 決定で、画面に張った霜からそのまま幕が閉じる(文字は薄れて消える)。
 - CLEAR: 今はすぐに選択肢を出したまま。文字だけ同じ縁取りにそろえる(水色、割れ目なし)。
@@ -79,7 +80,7 @@
 - `SceneCurtainView`: `CloseTo(progress, time)`。やり直しはその途中から`Close()`。
 - `Player`: `Shatter()`(核・枠・丸影を描かない)。`U3_PlayerShadowDamage.md`に例外を書く。
 - `GameCamera`: `StartDefeatZoom()`。
-- `GameOverView`: 作り直し(`OutlinedText`、凍った「GAME OVER」と割れ目、紺の板、`ControlGuidePanelFace/Edge.png`の板、六角キーの印、`PlayFreeze()`、`FadeOutTexts(time)`)。
+- `GameOverView`: 作り直し(`OutlinedText`、凍った「GAME OVER」(割れ目は取りやめ)、紺の板、`ControlGuidePanelFace/Edge.png`の板、六角キーの印、`PlayFreeze()`、`FadeOutTexts(time)`)。
 
 ### 段階③ タイトル
 - 新: `Game/Camera/TitleCamera.h/.cpp`、`Game/UI/TitleCoreView.h/.cpp`(`PlayerView`を持つ。`PlayDecide()`)、`Game/Effect/TitleAmbientEffect.h/.cpp`(`PlayerHealEffect`にそろえる。アセットがなければ何も出さない)、`Resources/Json/Effects/TitleCoreAura.json`、`TitleIceDust.json`、`Game/Field/FieldAssetNames.h`(フィールドの素材名を`GameScene.h`から移して共有)。
@@ -92,7 +93,8 @@
 段階①→②→③の順に作り、各段階の終わりでDebug x64のビルドが通ることを確かめた。ゲームの起動と操作の確認はしていない(人間が触って確かめる)。数値はすべて仮で、保存済みのJSONはない(コードの初期値が効く)。
 
 ### 設計から変えた所・作らなかった所
-- **「GAME OVER」の割れ目は作らなかった**: 割れ目は文字の上に描く絵だが、2Dは「全部の絵→全部の文字」の順に描かれ、絵を文字の上に重ねられない(「エンジンの制約」の「幕は文字を隠せない」と同じ理由)。回避策は作らず、画像`GameOverCrack.png`もパッチに入れていない。人間の判断待ち([FeatureGaps.md](../ai/FeatureGaps.md)には書いていない。必要なら記録する)。
+- **「GAME OVER」の割れ目は作らなかった**: 割れ目は文字の上に描く絵だが、2Dは「全部の絵→全部の文字」の順に描かれ、絵を文字の上に重ねられない(「エンジンの制約」の「幕は文字を隠せない」と同じ理由)。回避策は作らず、画像`GameOverCrack.png`もパッチに入れていない。
+  - 人間の判断: 代わりの案から「後ろに割れた氷の板(推奨)」を選んだ(C7b。文字の後ろにひびの入った氷の板を絵として置き、0.3秒後にひびが走る)。その後、2026-12-06に「C7bはいらない」として取りやめた。「GAME OVER」は割れ目も板もない今の形で確定。
 - 調整値の名前: スローは`DebugParameter`「DefeatSequence」の`slowScale`/`slowTime`/`freezeTime`(設計の`defeatSlowScale`/`defeatSlowTime`)。
 - ゲームオーバーの演出のスローの間は、敵が砕けた核に当たっても被弾にしない(HP0のまま閃光・欠片・ヒットストップが重ならないように)。残った弾で中ボスを倒しても、回復とフェーズの表示は出さない。
 - タイトルの2Dの描画順を固定するため、`TitleScene`でも`SpriteOrderAnchor`を最初に作る(作品名の後ろに破裂の絵を置いたため)。

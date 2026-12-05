@@ -4,6 +4,7 @@
 using namespace GameEngine;
 
 #include "Application/Game/UI/SpriteOrderAnchor.h"
+#include "Application/Game/Phase/BossRetryRecord.h"
 #include "PostProcess/PostEffectData.h"
 #include "FPSCounter.h"
 #include <algorithm>
@@ -62,6 +63,14 @@ void GameScene::Initialize() {
 	hitStopTimer_ = 0.0f;
 	UpdateTimeScale();
 
+	// 「ボス戦から」で作られたシーンなら大ボス戦から始める。それ以外は最初からなので、前のゲームの記録を消す
+	isBossRetry_ = BossRetryRecord::ConsumeRetryRequest();
+	if (isBossRetry_) {
+		StartBossRetry();
+		return;
+	}
+	BossRetryRecord::Clear();
+
 	// 開始のワンクッション（カメラが降りて核が現れる）を始める
 	StartIntro();
 }
@@ -80,6 +89,21 @@ void GameScene::StartIntro() {
 	controlGuideView_->SetVisible(false);
 }
 
+void GameScene::StartBossRetry() {
+	// 大ボスが出るまでは、開始のワンクッションと同じく途中の扱いにする（ポーズを開けない）
+	isIntroActive_ = true;
+	curtain_->Open();
+
+	// 自機のアイテムを、大ボス戦に着いた時の数へ戻す
+	player_->SetItemCounts(BossRetryRecord::GetShotCountItems(), BossRetryRecord::GetCooldownItems());
+
+	// カメラの降下と核の出現は省く。動けず撃てないまま幕が開くのを待つ。雑魚の出現ルールは、登場の演出の後に渡す
+	player_->SetInputEnabled(false);
+	controlGuideView_->SetVisible(false);
+	phaseDirector_->SetPaused(true);
+	phaseDirector_->StartAtFinalBoss();
+}
+
 void GameScene::UpdateIntro() {
 	if (!isIntroActive_) {
 		return;
@@ -88,6 +112,14 @@ void GameScene::UpdateIntro() {
 	// 幕は文字を隠せないため、操作方法のパネルは幕が開き切ってから出す
 	if (curtain_->IsOpened()) {
 		controlGuideView_->SetVisible(true);
+	}
+
+	// 大ボス戦から始め直したときは、幕が開き切ったら大ボスを出す（出た瞬間のStartBossIntroで、この途中の扱いが終わる）
+	if (isBossRetry_) {
+		if (curtain_->IsOpened()) {
+			phaseDirector_->SetPaused(false);
+		}
+		return;
 	}
 
 	// カメラが降り切った瞬間に、ゲームを始める
@@ -405,6 +437,10 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 		bool isSpawned = enemyManager_->SpawnBoss(bossId, player_->GetPosition(), field_->GetRadius());
 		// 大ボスが出た瞬間に、登場の演出を始める（C9）
 		if (isSpawned && enemyManager_->IsFinalBossId(bossId)) {
+			// 大ボス戦に着いたので、始め直すときのためにアイテムの数を覚える（ゲームオーバーのスローの間に出た分は着いたと数えない）
+			if (!isGameEnded_) {
+				BossRetryRecord::RecordArrival(player_->GetShotCountItems(), player_->GetCooldownItems());
+			}
 			StartBossIntro();
 		}
 		return isSpawned;
@@ -567,7 +603,7 @@ void GameScene::EndGame(GameEndType endType) {
 	// クリアはすぐに表示を開き、フィールドに氷の粒を舞わせる（大ボスの撃破の演出は、ここへ来る前に終わっている。C9）。
 	// ゲームオーバーは演出（スロー → 凍り付き）の後に開く
 	if (endType == GameEndType::kClear) {
-		gameOverView_->Open(endType);
+		gameOverView_->Open(endType, false);
 		clearIceDustEffect_->Play(player_->GetPosition());
 		return;
 	}
@@ -598,7 +634,8 @@ void GameScene::UpdateDefeat() {
 
 	// 演出が終わったら、終わりの表示を開く
 	if (defeatSequence_->IsFinished()) {
-		gameOverView_->Open(GameEndType::kGameOver);
+		// 大ボス戦に着いていたら、「ボス戦から」を選べるようにする
+		gameOverView_->Open(GameEndType::kGameOver, BossRetryRecord::HasArrived());
 	}
 }
 
@@ -619,6 +656,9 @@ void GameScene::UpdateGameEnd() {
 }
 
 void GameScene::StartBossIntro() {
+	// 大ボス戦から始め直した直後の待ちは、ここで終わる（この先は登場の演出がポーズと入力を止める）
+	isIntroActive_ = false;
+
 	// 演出の位置は、出た瞬間の大ボスの位置（世界が止まるので動かない）
 	float visualScale = 0.0f;
 	if (!enemyManager_->TryGetFinalBoss(finaleBossPosition_, visualScale, finaleBossShellRadius_)) {
@@ -684,6 +724,9 @@ void GameScene::FinishBossIntro() {
 	enemyManager_->SetFinalBossRise(0.0f, 1.0f);
 	player_->SetInputEnabled(true);
 	bossMarkerView_->SetVisible(true);
+
+	// 最後のフェーズの出現ルールを渡す（大ボス戦から始め直したときは、ここまで雑魚を出さない。通して遊んだときは同じルールの渡し直し）
+	ApplySpawnRule();
 
 	// 開始のワンクッションの終わりと同じく、「FINAL PHASE」を出す（文字が出た瞬間に足元の衝撃波が出る）
 	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), 0.0f);
@@ -788,6 +831,13 @@ bool GameScene::IsBossFinaleActive() const {
 void GameScene::StartLeaving(GameEndChoice choice) {
 	isLeaving_ = true;
 	nextSceneName_ = (choice == GameEndChoice::kTitle) ? kTitleSceneName : kGameSceneName;
+
+	// 「ボス戦から」だけは記録を残して次のシーンへ頼む。それ以外の行き先は、前の記録が残らないように消す
+	if (choice == GameEndChoice::kBossRetry) {
+		BossRetryRecord::RequestRetry();
+	} else {
+		BossRetryRecord::Clear();
+	}
 
 	// 幕を閉じ始める（霜が途中まで張っていれば、そこから閉じ切る）
 	curtain_->Close();

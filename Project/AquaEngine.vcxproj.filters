@@ -375,6 +375,9 @@
     <ClCompile Include="Application\Game\UI\InputDeviceTracker.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Phase\BossRetryRecord.cpp">
+      <Filter>Application\Game\Phase</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\UI\ControlGuideView.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
@@ -1099,6 +1102,9 @@
     </ClInclude>
     <ClInclude Include="Application\Game\UI\InputDeviceTracker.h">
       <Filter>Application\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Phase\BossRetryRecord.h">
+      <Filter>Application\Game\Phase</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\UI\ControlGuideView.h">
       <Filter>Application\Game\UI</Filter>

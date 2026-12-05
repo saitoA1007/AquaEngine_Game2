@@ -50,6 +50,12 @@ public:
     void JumpToPhase(int32_t phase);
 
     /// <summary>
+    /// 最後のフェーズ（大ボス）から、中ボスの待ち時間を終えた状態で始める（大ボス戦から始め直すとき）。
+    /// 止めていなければ次の更新で大ボスを出す。出現ルールの変更は通知しない（GameSceneが大ボスの登場の演出の後に渡す）。
+    /// </summary>
+    void StartAtFinalBoss();
+
+    /// <summary>
     /// 中ボスの待ち時間を数えるのを止める・再開する。止めている間は中ボスを出さない（開始のワンクッションの間）。
     /// </summary>
     /// <param name="isPaused">止めるならtrue</param>

@@ -77,6 +77,11 @@ void Player::AddCooldownItem() {
     ++cooldownItems_;
 }
 
+void Player::SetItemCounts(int32_t shotCountItems, int32_t cooldownItems) {
+    shotCountItems_ = (std::max)(shotCountItems, 0);
+    cooldownItems_ = (std::max)(cooldownItems, 0);
+}
+
 bool Player::IsShotCountMaxed() const {
     return GetEffectiveShotCount() >= GetShotCountLimit();
 }

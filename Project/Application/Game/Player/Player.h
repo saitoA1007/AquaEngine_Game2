@@ -62,6 +62,23 @@ public:
     void AddCooldownItem();
 
     /// <summary>
+    /// 取ったアイテムの数を入れ直す（大ボス戦から始め直すときに、着いた時の数へ戻す）。保存する基準の値は変えない。
+    /// </summary>
+    /// <param name="shotCountItems">取った「弾+1」の数</param>
+    /// <param name="cooldownItems">取った「CT-」の数</param>
+    void SetItemCounts(int32_t shotCountItems, int32_t cooldownItems);
+
+    /// <summary>
+    /// 取った「弾+1」の数を返す。
+    /// </summary>
+    int32_t GetShotCountItems() const { return shotCountItems_; }
+
+    /// <summary>
+    /// 取った「CT-」の数を返す。
+    /// </summary>
+    int32_t GetCooldownItems() const { return cooldownItems_; }
+
+    /// <summary>
     /// 1回に撃つ弾の数が上限に達しているかを返す。
     /// </summary>
     bool IsShotCountMaxed() const;
