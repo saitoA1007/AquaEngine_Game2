@@ -32,6 +32,8 @@ enum class GameEndChoice {
 /// 少し大きい所から縮みながら出す。待ち時間のあとに、操作方法のパネルと同じ砕けた氷の板の上へ「やり直す」「タイトルへ」を縦に並べ、
 /// 選んでいる項目は白と左の六角キーの印、選んでいない項目は灰青で示す。上下で選び、決定で行き先を確定する。
 /// ゲームオーバーの凍り付きの間は、画面全体に淡い水色を薄く重ねる（PlayFreeze）。
+/// クリア（C9「氷の世界が輝く」）では、暗い紺の板を薄くし、淡い白水色の光を画面に重ね、「CLEAR」の後ろに光る氷の板を置いて、
+/// 板の上に斜めのきらめきの帯を間を空けて走らせる（UpdateClear。調整値「Clear」）。
 /// 幕は文字を隠せないため、幕が閉じる間はGameSceneの指示で文字を薄めて消す（FadeOutTexts）。
 /// 時間は止まらない時間（FpsCounter::GetDeltaTime）で数える。選ばれた行き先はGetChoiceで返し、シーンの終了と遷移先はGameSceneが決める。
 /// </summary>
@@ -44,7 +46,10 @@ public:
     /// <param name="fontManager">フォント取得用。コンストラクタの間だけ使い、保持しない。</param>
     /// <param name="whiteTextureHandle">暗くする板と淡い水色の板の画像のハンドル</param>
     /// <param name="guideTextures">選択肢の板（panelFace、panelEdge）と印（keyFace、keyRim）に使う、操作方法のパネルの画像</param>
-    GameOverView(GameEngine::InputCommand* inputCommand, GameEngine::FontManager* fontManager, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures);
+    /// <param name="clearSlabFaceTextureHandle">クリアの光る氷の板の面の画像（ClearSlabFace.png。白一色で形はアルファ）のハンドル</param>
+    /// <param name="clearSlabGlintTextureHandle">クリアの板の上を走るきらめきの帯の画像（ClearSlabGlint.png。帯が走るコマを縦横に並べた絵）のハンドル</param>
+    GameOverView(GameEngine::InputCommand* inputCommand, GameEngine::FontManager* fontManager, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures,
+        uint32_t clearSlabFaceTextureHandle, uint32_t clearSlabGlintTextureHandle);
     ~GameOverView() override = default;
 
     /// <summary>
@@ -118,9 +123,19 @@ private:
     void RegisterScreenParameters();
 
     /// <summary>
+    /// クリアの光・板・きらめきの調整値を登録する（サブグループ「Clear」）。
+    /// </summary>
+    void RegisterClearParameters();
+
+    /// <summary>
     /// 文字と絵を作る。
     /// </summary>
     void CreateViews(const GameEngine::Font* font, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures);
+
+    /// <summary>
+    /// クリアの光と、光る氷の板と、きらめきの帯の絵を作る。
+    /// </summary>
+    void CreateClearViews(uint32_t whiteTextureHandle, uint32_t slabFaceTextureHandle, uint32_t slabGlintTextureHandle);
 
     /// <summary>
     /// 上下の入力（キー・十字キーは押した瞬間、スティックは倒した瞬間）で選択を1段動かし、
@@ -145,6 +160,18 @@ private:
     /// </summary>
     /// <param name="textAlpha">文字の濃さの倍率（幕が閉じる間に薄める分）</param>
     void UpdateTitle(float textAlpha);
+
+    /// <summary>
+    /// クリアの淡い白水色の光と光る氷の板を、開いてからの時間に合わせて置く。板は見出しと同じく少し大きい所から縮みながら現れる。
+    /// きらめきの帯は、最初の待ちの後にsweepTimeで板を横切り、intervalの間を空けてくり返す。
+    /// </summary>
+    void UpdateClear();
+
+    /// <summary>
+    /// きらめきの帯の絵から、今のコマを選んでUVを合わせる。走っていない間はfalseを返す。
+    /// </summary>
+    /// <returns>帯が板の上を走っている間はtrue</returns>
+    bool UpdateClearGlintFrame();
 
     /// <summary>
     /// 選択肢の板・印・文字を、待ち時間のあとの時間と選んでいる項目に合わせて置く。
@@ -198,11 +225,24 @@ private:
     Vector4 dimColor_ = { 0.02f, 0.04f, 0.12f, 0.55f };   // 画面を暗くする板（暗い紺の半透明）（仮）
     Vector4 freezeTintColor_ = { 0.75f, 0.9f, 1.0f, 0.2f }; // 凍り付きで画面に重ねる淡い水色（アルファが濃さ）（仮）
 
+    // 調整値（クリア。C9）
+    float clearDimAlpha_ = 0.25f;                          // クリアのときの暗い紺の板の濃さ（普段はdimColorのアルファ）（仮）
+    Vector4 clearLightColor_ = { 0.85f, 0.97f, 1.0f, 0.16f }; // 画面に重ねる淡い白水色の光（アルファが濃さ）（仮）
+    float clearLightTime_ = 0.8f;                          // 光が濃くなり切るまでの時間（秒）（仮）
+    Vector2 clearSlabSize_ = { 620.0f, 232.0f };           // 光る氷の板の大きさ（px。見出しの中心に置く）（仮）
+    Vector4 clearSlabColor_ = { 0.6f, 0.9f, 1.0f, 0.7f };  // 光る氷の板の色（アルファが板の濃さ）（仮）
+    Vector4 clearGlintColor_ = { 1.0f, 1.0f, 1.0f, 0.9f }; // きらめきの帯の色（仮）
+    float clearGlintDelay_ = 0.6f;                         // 開いてから1回目のきらめきまでの時間（秒）（仮）
+    float clearGlintSweepTime_ = 0.6f;                     // きらめきの帯が板を横切る時間（秒）（仮）
+    float clearGlintInterval_ = 2.2f;                      // きらめきの間を空ける時間（秒）（仮）
+
     // 定数
     static constexpr float kScreenWidth = 1280.0f;
     static constexpr float kScreenHeight = 720.0f;
     static constexpr uint32_t kTitleMaxLength = 12;      // 見出しの最大文字数（「GAME OVER」が入る）
     static constexpr uint32_t kOptionMaxLength = 8;      // 選択肢の最大文字数
+    static constexpr int32_t kClearGlintColumns = 4;     // きらめきの帯の絵のコマの横の数（画像の作りで決まる）
+    static constexpr int32_t kClearGlintRows = 8;        // きらめきの帯の絵のコマの縦の数（画像の作りで決まる。左上から横へ順に並ぶ）
     inline static const char* kFontName = "源直ゴシック EMG 2 - Medium"; // フォントの登録名
     inline static const char* kMenuUpCommand = "MenuUp";                 // 上へ動かすコマンド（GameSceneが登録する）
     inline static const char* kMenuDownCommand = "MenuDown";             // 下へ動かすコマンド（GameSceneが登録する）
@@ -232,6 +272,9 @@ private:
     std::unique_ptr<GameEngine::Sprite> panelEdge_;     // 選択肢の後ろの板の縁と割れ目
     std::unique_ptr<GameEngine::Sprite> markerFace_;    // 選んでいる項目の印（六角キーの面）
     std::unique_ptr<GameEngine::Sprite> markerRim_;     // 選んでいる項目の印（六角キーの縁）
+    std::unique_ptr<GameEngine::Sprite> clearLightSprite_; // クリアで画面に重ねる淡い白水色の光
+    std::unique_ptr<GameEngine::Sprite> clearSlab_;     // クリアの「CLEAR」の後ろの光る氷の板
+    std::unique_ptr<GameEngine::Sprite> clearGlint_;    // クリアの板の上を走るきらめきの帯
     std::unique_ptr<OutlinedText> titleText_;           // 見出し
     std::unique_ptr<OutlinedText> retryText_;           // 「やり直す」
     std::unique_ptr<OutlinedText> backToTitleText_;     // 「タイトルへ」

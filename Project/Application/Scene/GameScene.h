@@ -17,6 +17,9 @@
 #include "Application/Game/Effect/SplitFlashEffect.h"
 #include "Application/Game/Effect/PlayerHealEffect.h"
 #include "Application/Game/Effect/PhaseShockwaveEffect.h"
+#include "Application/Game/Effect/BossFinaleEffect.h"
+#include "Application/Game/Effect/ClearIceDustEffect.h"
+#include "Application/Game/Enemy/BossCrackView.h"
 #include "Application/Game/Item/ItemManager.h"
 #include "Application/Game/Player/PlayerShotManager.h"
 #include "Application/Game/Player/PadVibration.h"
@@ -31,6 +34,8 @@
 #include "Application/Game/UI/PhaseBannerView.h"
 #include "Application/Game/UI/SceneCurtainView.h"
 #include "Application/Scene/DefeatSequence.h"
+#include "Application/Scene/BossIntroSequence.h"
+#include "Application/Scene/BossVictorySequence.h"
 
 class GameScene : public GameEngine::IScene {
 public:
@@ -109,6 +114,9 @@ private: // アセット
 	uint32_t bossMarkerRimTextureHandle_ = 0;  // 中ボスの目印の縁の画像（Resources/Textures/UI/BossMarker）
 	std::vector<uint32_t> phaseShardTextureHandles_; // フェーズの表示が割れるときの氷のかけらの画像（Resources/Textures/UI/PhaseBanner）
 	SceneCurtainTextures curtainTextures_; // 氷の幕の画像（Resources/Textures/UI/Curtain）
+	uint32_t bossCrackTextureHandle_ = 0;      // 大ボスの撃破の光る割れ目の画像（Resources/Textures/Boss）
+	uint32_t clearSlabFaceTextureHandle_ = 0;  // クリアの光る氷の板の面の画像（Resources/Textures/UI/Clear）
+	uint32_t clearSlabGlintTextureHandle_ = 0; // クリアの板の上を走るきらめきの帯の画像（Resources/Textures/UI/Clear）
 
 	// HPアイコン（3D）のモデル。枠・核・欠片
 	HpHudModels hpHudModels_;
@@ -136,6 +144,9 @@ private: // ゲームの状態
 	PlayerHealEffect* playerHealEffect_ = nullptr; // 自機の周りの回復のエフェクト
 	PhaseShockwaveEffect* phaseShockwaveEffect_ = nullptr; // フェーズの表示と同時に出す、自機の足元の衝撃波
 	SceneCurtainView* curtain_ = nullptr; // 氷の幕（一番手前の絵。最後に作る）
+	BossFinaleEffect* bossFinaleEffect_ = nullptr;     // 大ボスの登場（炎の輪・柱・衝撃波）と撃破（衝撃波・炎が吹き消える粒）のエフェクト
+	ClearIceDustEffect* clearIceDustEffect_ = nullptr; // クリアの画面でフィールドに舞う氷の粒
+	BossCrackView* bossCrackView_ = nullptr;           // 大ボスの撃破の光る割れ目の板
 
 	// 開始のワンクッション（カメラが降りて核が現れる）の途中か。Initializeで立てる
 	bool isIntroActive_ = false;
@@ -158,6 +169,15 @@ private: // ゲームの状態
 	// ゲームオーバーの演出の時間の流れ（スロー → 凍り付き → 終わり）。シーンが所有し、Initializeのたびに作り直す
 	std::unique_ptr<DefeatSequence> defeatSequence_;
 
+	// 大ボスの登場と撃破の演出の時間の流れ（C9）。シーンが所有し、Initializeのたびに作り直す
+	std::unique_ptr<BossIntroSequence> bossIntroSequence_;
+	std::unique_ptr<BossVictorySequence> bossVictorySequence_;
+
+	// 大ボスの演出で使う、大ボスの足元の位置と体の中心の高さと氷の殻の半径（演出を始めたときに取る。大ボスは演出の間動かない）
+	Vector3 finaleBossPosition_ = { 0.0f, 0.0f, 0.0f };
+	float finaleBossCenterHeight_ = 0.0f;
+	float finaleBossShellRadius_ = 0.0f;
+
 	// コントローラーの振動。シーンが所有し、Initializeのたびに作り直す（破棄時に振動を止める）
 	std::unique_ptr<PadVibration> padVibration_;
 	ShatterEffectManager* shatterEffect_ = nullptr;
@@ -178,6 +198,11 @@ private: // 定数
 	inline static const char* kBossMarkerRimName = "BossMarkerRim.png";
 	// フェーズの表示が割れるときの、氷のかけらの画像の名前（Resources/Textures/UI/PhaseBanner。白一色で形はアルファ）
 	inline static constexpr std::array<const char*, 4> kPhaseShardNames = { "PhaseShard01.png", "PhaseShard02.png", "PhaseShard03.png", "PhaseShard04.png" };
+	// 大ボスの撃破の光る割れ目の画像の名前（Resources/Textures/Boss。白一色で形はアルファ）
+	inline static const char* kBossCrackName = "BossFinaleCrack.png";
+	// クリアの光る氷の板と、きらめきの帯の画像の名前（Resources/Textures/UI/Clear。白一色で形はアルファ）
+	inline static const char* kClearSlabFaceName = "ClearSlabFace.png";
+	inline static const char* kClearSlabGlintName = "ClearSlabGlint.png";
 
 	// 中ボス（大ボスを除く）を倒したときに戻すHP（仕様で1に決めた値）
 	static constexpr int32_t kBossHealAmount = 1;
@@ -259,6 +284,57 @@ private:
 	void FinishIntro();
 
 	/// <summary>
+	/// 大ボスの登場の演出を始める（C9）。大ボスが出た瞬間に呼ぶ。世界を止め（UpdateTimeScale）、入力と振動を止め、中ボスの目印を隠し、
+	/// 大ボスを床の下に隠して、カメラを大ボスへ寄せ始める。
+	/// </summary>
+	void StartBossIntro();
+
+	/// <summary>
+	/// 大ボスの登場の演出を止まらない時間で進め、昇る見た目を大ボスへ渡す。状態が変わったら、炎の輪と柱、燃え上がり、カメラの戻りを出す。
+	/// 終わったらFinishBossIntroを呼ぶ。
+	/// </summary>
+	void UpdateBossIntro();
+
+	/// <summary>
+	/// 大ボスの登場の演出を終える。昇る見た目を戻し、入力と中ボスの目印を戻し、「FINAL PHASE」（と足元の衝撃波）を出す。世界はUpdateTimeScaleで動き出す。
+	/// </summary>
+	void FinishBossIntro();
+
+	/// <summary>
+	/// 大ボスの撃破の演出を始める（C9）。凍った大ボスにとどめが入ったとき（デバッグのクリアも）に呼ぶ。
+	/// 世界をスローにし（UpdateTimeScale）、入力を切り、中ボスの目印を隠し、カメラを大ボスへ寄せ始める。ゲームが終わった後と、2回目は何もしない。
+	/// </summary>
+	void StartBossVictory();
+
+	/// <summary>
+	/// 大ボスの撃破の演出を止まらない時間で進める。ひびが広がったら割れ目と光、砕けたら大ボスと残った雑魚と弾を砕き、
+	/// 引いて戻るところでカメラを戻し、終わったらクリアにする（EndGame）。
+	/// </summary>
+	void UpdateBossVictory();
+
+	/// <summary>
+	/// 撃破の演出の途中なら打ち切る（ゲームが終わったとき。ゲームオーバーを優先する）。割れ目の板を消し、カメラを自機へ戻す。
+	/// </summary>
+	void AbortBossVictory();
+
+	/// <summary>
+	/// 撃破の演出のひびを1回出す。光る割れ目の板を広げ、大ボスを白く光らせ、閃光と小さな破片と小さな揺れを出す。回を追うごとに強くする。
+	/// </summary>
+	/// <param name="crackCount">何回目のひびか（1から）</param>
+	void PlayBossCrack(int32_t crackCount);
+
+	/// <summary>
+	/// 撃破の演出で大ボスが砕ける。大きな破片、白と水色の衝撃波、炎が吹き消える粒、強い揺れ、振動を出し、
+	/// 同時に残った雑魚を割り（通知なし）、弾を消し、雑魚の出現を止める。
+	/// </summary>
+	void PlayBossShatter();
+
+	/// <summary>
+	/// 大ボスの登場か撃破の演出の途中かを返す。ポーズを開けない・自機が被弾しない判定に使う。
+	/// </summary>
+	bool IsBossFinaleActive() const;
+
+	/// <summary>
 	/// 終わりの表示かポーズ画面で選ばれた行き先へ向けて、幕を閉じ始める。文字を出す部品を隠すか薄める
 	/// （幕は文字を隠せないため）。シーンは幕が閉じ切ってから終える（UpdateLeaving）。
 	/// </summary>
@@ -273,7 +349,7 @@ private:
 
 	/// <summary>
 	/// ポーズ画面を開けるかを返す。自機を操作できる間だけ開ける。
-	/// 開始のワンクッション、ゲームが終わった後、幕が閉じる間は開けない。開けない条件はこの関数だけに置く。
+	/// 開始のワンクッション、大ボスの登場・撃破の演出の間、ゲームが終わった後、幕が閉じる間は開けない。開けない条件はこの関数だけに置く。
 	/// </summary>
 	bool CanOpenPause() const;
 
@@ -306,7 +382,7 @@ private:
 	/// <summary>
 	/// 中ボス（大ボスを除く）を倒してフェーズが進んだときの報酬と演出を出す。PhaseDirector::OnBossDefeatedの後に呼ぶ。
 	/// HPを1戻し（最大なら何もしない）、戻ったら自機の周りに回復のエフェクトを出す。少し遅らせて「PHASE n / 10」を出す。
-	/// 大ボスを倒してクリアになったときは何もしない。
+	/// 大ボスを倒してクリアになったときは何もしない。最後のフェーズ（大ボス）へ入るときは回復だけで、「FINAL PHASE」は大ボスの登場の演出の後に出す（C9）。
 	/// </summary>
 	void PlayBossDefeatReward();
 
@@ -342,14 +418,15 @@ private:
 
 	/// <summary>
 	/// ゲームのタイムスケールを決める。FpsCounter::SetTimeScaleを呼ぶのはこの関数だけにする。
-	/// ポーズ中は0。ヒットストップ中（IsHitStopping）は0。ゲームが終わった後は、ゲームオーバーの演出の速さ（スローの間だけ0より大きい。クリアは0）。それ以外は1。
+	/// ポーズ中は0。ヒットストップ中（IsHitStopping）は0。ゲームが終わった後は、ゲームオーバーの演出の速さ（スローの間だけ0より大きい。クリアは0）。
+	/// 大ボスの演出の間は、その速さ（登場は0、撃破はスローの間slowScale、その後1）。それ以外は1。
 	/// </summary>
 	void UpdateTimeScale();
 
 	/// <summary>
 	/// ゲームの終わりを判定する。ルールで変わる終わりの条件はこの関数だけに置く。
-	/// HPが0ならゲームオーバー。ボスのフェーズに入ったらクリア（ボスができるまでの仮）。
-	/// USE_IMGUIの構成ではデバッグキー（F8）でもクリアになる。
+	/// HPが0ならゲームオーバー。大ボスを倒したら、撃破の演出の終わり（UpdateBossVictory）でクリアになる（演出が始められなかったときだけ、ここですぐクリア）。
+	/// USE_IMGUIの構成ではデバッグキー（F8）でもクリアになる。大ボスが出ていれば、とどめを入れたのと同じ撃破の演出を流してからクリアになる。
 	/// </summary>
 	void CheckGameEnd();
 

@@ -23,6 +23,8 @@ void PadVibration::RegisterDebugParameters() {
     debugParam_->Register("splitStrength", splitStrength_, 8);
     debugParam_->Register("splitTime", splitTime_, 9);
     debugParam_->Register("splitInterval", splitInterval_, 10);
+    debugParam_->Register("impactStrength", impactStrength_, 11);
+    debugParam_->Register("impactTime", impactTime_, 12);
     debugParam_->Apply();
 }
 
@@ -46,6 +48,9 @@ void PadVibration::Update() {
     splitTimer_ = (std::max)(splitTimer_ - deltaTime, 0.0f);
     splitIntervalTimer_ = (std::max)(splitIntervalTimer_ - deltaTime, 0.0f);
 
+    // 大ボスの演出の振動は、世界が止まっている間も止まるよう、止まらない時間で進める
+    impactTimer_ = (std::max)(impactTimer_ - FpsCounter::GetDeltaTime(), 0.0f);
+
     // 無効のときは何も出さない
     if (!isEnabled_) {
         Apply(0.0f);
@@ -63,6 +68,9 @@ void PadVibration::Update() {
     if (splitTimer_ > 0.0f) {
         strength = (std::max)(strength, splitStrength_);
     }
+    if (impactTimer_ > 0.0f) {
+        strength = (std::max)(strength, impactStrength_);
+    }
     Apply(strength);
 }
 
@@ -71,6 +79,7 @@ void PadVibration::Stop() {
     damageTimer_ = 0.0f;
     splitTimer_ = 0.0f;
     splitIntervalTimer_ = 0.0f;
+    impactTimer_ = 0.0f;
     Apply(0.0f);
 }
 

@@ -279,6 +279,9 @@
     <ClCompile Include="Application\Game\Enemy\BossBarrierView.cpp">
       <Filter>Application\Game\Enemy</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Game\Enemy\BossCrackView.cpp">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\Enemy\BossAttacks.cpp">
       <Filter>Application\Game\Enemy</Filter>
     </ClCompile>
@@ -351,6 +354,12 @@
     <ClCompile Include="Application\Scene\DefeatSequence.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Application\Scene\BossVictorySequence.cpp">
+      <Filter>Application\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Scene\BossIntroSequence.cpp">
+      <Filter>Application\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Application\Game\UI\SceneCurtainView.cpp">
       <Filter>Application\Game\UI</Filter>
     </ClCompile>
@@ -385,6 +394,12 @@
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Effect\PhaseShockwaveEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Effect\ClearIceDustEffect.cpp">
+      <Filter>Application\Game\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Effect\BossFinaleEffect.cpp">
       <Filter>Application\Game\Effect</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Effect\EffectPool.cpp">
@@ -980,6 +995,9 @@
     <ClInclude Include="Application\Game\Enemy\BossBarrierView.h">
       <Filter>Application\Game\Enemy</Filter>
     </ClInclude>
+    <ClInclude Include="Application\Game\Enemy\BossCrackView.h">
+      <Filter>Application\Game\Enemy</Filter>
+    </ClInclude>
     <ClInclude Include="Application\Game\Enemy\BossAttacks.h">
       <Filter>Application\Game\Enemy</Filter>
     </ClInclude>
@@ -1061,6 +1079,12 @@
     <ClInclude Include="Application\Scene\DefeatSequence.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Application\Scene\BossVictorySequence.h">
+      <Filter>Application\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Scene\BossIntroSequence.h">
+      <Filter>Application\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Application\Game\UI\SceneCurtainView.h">
       <Filter>Application\Game\UI</Filter>
     </ClInclude>
@@ -1095,6 +1119,12 @@
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\PhaseShockwaveEffect.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\ClearIceDustEffect.h">
+      <Filter>Application\Game\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Effect\BossFinaleEffect.h">
       <Filter>Application\Game\Effect</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Effect\EffectPool.h">

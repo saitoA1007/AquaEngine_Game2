@@ -1,0 +1,48 @@
+{
+    "Duration": 0.2,
+    "IsLoop": false,
+    "Tracks": [
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 1,
+            "ModelName": "planeXZ.obj",
+            "Name": "Track0",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "BossShatterWaveRing",
+            "StartTime": 0.0
+        },
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 1,
+            "ModelName": "planeXZ.obj",
+            "Name": "Track1",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "BossShatterWaveRingWhite",
+            "StartTime": 0.06
+        },
+        {
+            "Duration": 1.0,
+            "EmitMode": "Burst",
+            "MaxNum": 48,
+            "ModelName": "plane.obj",
+            "Name": "Track2",
+            "Offset": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "ParticleName": "BossShatterWaveGrain",
+            "StartTime": 0.0
+        }
+    ]
+}

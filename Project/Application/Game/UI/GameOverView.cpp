@@ -2,11 +2,13 @@
 #include "GameOverView.h"
 #include "FPSCounter.h"
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 using namespace GameEngine;
 
-GameOverView::GameOverView(InputCommand* inputCommand, FontManager* fontManager, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures)
+GameOverView::GameOverView(InputCommand* inputCommand, FontManager* fontManager, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures,
+    uint32_t clearSlabFaceTextureHandle, uint32_t clearSlabGlintTextureHandle)
     : inputCommand_(inputCommand) {
     // フォントが見つからなければ例外にする
     const Font* font = fontManager->GetFont(kFontName);
@@ -16,6 +18,7 @@ GameOverView::GameOverView(InputCommand* inputCommand, FontManager* fontManager,
 
     RegisterDebugParameters();
     CreateViews(font, whiteTextureHandle, guideTextures);
+    CreateClearViews(whiteTextureHandle, clearSlabFaceTextureHandle, clearSlabGlintTextureHandle);
 }
 
 void GameOverView::RegisterDebugParameters() {
@@ -24,6 +27,7 @@ void GameOverView::RegisterDebugParameters() {
     RegisterTitleParameters();
     RegisterOptionParameters();
     RegisterScreenParameters();
+    RegisterClearParameters();
     debugParam_->Apply();
 }
 
@@ -68,6 +72,32 @@ void GameOverView::RegisterScreenParameters() {
     const std::string kScreenGroup = "Screen";
     debugParam_->Register("dimColor", dimColor_, 0, kScreenGroup);
     debugParam_->Register("freezeTintColor", freezeTintColor_, 1, kScreenGroup);
+}
+
+void GameOverView::RegisterClearParameters() {
+    const std::string kClearGroup = "Clear";
+    debugParam_->Register("clearDimAlpha", clearDimAlpha_, 0, kClearGroup);
+    debugParam_->Register("clearLightColor", clearLightColor_, 1, kClearGroup);
+    debugParam_->Register("clearLightTime", clearLightTime_, 2, kClearGroup);
+    debugParam_->Register("clearSlabSize", clearSlabSize_, 3, kClearGroup);
+    debugParam_->Register("clearSlabColor", clearSlabColor_, 4, kClearGroup);
+    debugParam_->Register("clearGlintColor", clearGlintColor_, 5, kClearGroup);
+    debugParam_->Register("clearGlintDelay", clearGlintDelay_, 6, kClearGroup);
+    debugParam_->Register("clearGlintSweepTime", clearGlintSweepTime_, 7, kClearGroup);
+    debugParam_->Register("clearGlintInterval", clearGlintInterval_, 8, kClearGroup);
+}
+
+void GameOverView::CreateClearViews(uint32_t whiteTextureHandle, uint32_t slabFaceTextureHandle, uint32_t slabGlintTextureHandle) {
+    // 画面全体を覆う光の板。色はUpdateClearで決める
+    Vector2 screenSize = { kScreenWidth, kScreenHeight };
+    clearLightSprite_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, screenSize, Vector2{ 0.0f, 0.0f }, Vector4{ 0.0f, 0.0f, 0.0f, 0.0f });
+    clearLightSprite_->textureHandle_ = whiteTextureHandle;
+
+    // 光る氷の板ときらめきの帯は、見出しの中心を基準にして同じ大きさで重ねる
+    clearSlab_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f });
+    clearSlab_->textureHandle_ = slabFaceTextureHandle;
+    clearGlint_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f });
+    clearGlint_->textureHandle_ = slabGlintTextureHandle;
 }
 
 void GameOverView::CreateViews(const Font* font, uint32_t whiteTextureHandle, const ControlGuideTextures& guideTextures) {
@@ -142,6 +172,9 @@ void GameOverView::Update() {
     UpdateSelection();
     float textAlpha = CalcTextAlpha();
     UpdateTitle(textAlpha);
+    if (endType_ == GameEndType::kClear) {
+        UpdateClear();
+    }
     UpdateOptions(textAlpha);
 }
 
@@ -209,7 +242,9 @@ void GameOverView::UpdateTitle(float textAlpha) {
     float appear = EaseOut(timer_ / (std::max)(fadeInTime_, 0.01f));
     float fade = (std::min)(timer_ / (std::max)(fadeInTime_, 0.01f), 1.0f);
 
-    dimSprite_->color_ = { dimColor_.x, dimColor_.y, dimColor_.z, dimColor_.w * fade };
+    // クリアのときは、氷の世界が見えるよう暗い板を薄くする
+    float dimAlpha = (endType_ == GameEndType::kClear) ? clearDimAlpha_ : dimColor_.w;
+    dimSprite_->color_ = { dimColor_.x, dimColor_.y, dimColor_.z, dimAlpha * fade };
     dimSprite_->Update();
 
     OutlinedText::Style style;
@@ -220,6 +255,55 @@ void GameOverView::UpdateTitle(float textAlpha) {
     float scale = titleStartScale_ + (1.0f - titleStartScale_) * appear;
     titleText_->SetFontSize(titleSize_ * scale);
     titleText_->Update(titlePosition_, style, fade * textAlpha);
+}
+
+void GameOverView::UpdateClear() {
+    // 淡い白水色の光は、開いてからゆっくり濃くなる（ゲームオーバーの凍り付きの淡い水色と対になる）
+    float lightRatio = (std::min)(timer_ / (std::max)(clearLightTime_, 0.01f), 1.0f);
+    clearLightSprite_->color_ = { clearLightColor_.x, clearLightColor_.y, clearLightColor_.z, clearLightColor_.w * lightRatio };
+    clearLightSprite_->Update();
+
+    // 板は見出しと同じく、少し大きい所から縮みながら現れる
+    float appear = EaseOut(timer_ / (std::max)(fadeInTime_, 0.01f));
+    float fade = (std::min)(timer_ / (std::max)(fadeInTime_, 0.01f), 1.0f);
+    float scale = titleStartScale_ + (1.0f - titleStartScale_) * appear;
+    Vector2 size = { clearSlabSize_.x * scale, clearSlabSize_.y * scale };
+    clearSlab_->position_ = titlePosition_;
+    clearSlab_->size_ = size;
+    clearSlab_->color_ = { clearSlabColor_.x, clearSlabColor_.y, clearSlabColor_.z, clearSlabColor_.w * fade };
+    clearSlab_->Update();
+
+    // きらめきの帯は板と同じ位置・大きさに重ね、絵の中の帯の位置（コマ）で走らせる
+    clearGlint_->position_ = titlePosition_;
+    clearGlint_->size_ = size;
+    float glintAlpha = UpdateClearGlintFrame() ? clearGlintColor_.w * fade : 0.0f;
+    clearGlint_->color_ = { clearGlintColor_.x, clearGlintColor_.y, clearGlintColor_.z, glintAlpha };
+    clearGlint_->Update();
+}
+
+bool GameOverView::UpdateClearGlintFrame() {
+    // 最初の待ちの後に、横切る時間と間を空ける時間をくり返す
+    float elapsed = timer_ - clearGlintDelay_;
+    if (elapsed < 0.0f) {
+        return false;
+    }
+    float sweepTime = (std::max)(clearGlintSweepTime_, 0.01f);
+    float cycle = std::fmod(elapsed, sweepTime + (std::max)(clearGlintInterval_, 0.0f));
+    if (cycle >= sweepTime) {
+        return false;
+    }
+
+    // 帯の位置ごとのコマを、左上から横へ順に選ぶ。帯は板の形で切り抜いて描いてあるので、板の外には出ない
+    int32_t frameCount = kClearGlintColumns * kClearGlintRows;
+    int32_t frame = (std::min)(static_cast<int32_t>(cycle / sweepTime * static_cast<float>(frameCount)), frameCount - 1);
+    float column = static_cast<float>(frame % kClearGlintColumns);
+    float row = static_cast<float>(frame / kClearGlintColumns);
+    Transform uv;
+    uv.scale = { 1.0f / static_cast<float>(kClearGlintColumns), 1.0f / static_cast<float>(kClearGlintRows), 1.0f };
+    uv.rotate = { 0.0f, 0.0f, 0.0f };
+    uv.translate = { column / static_cast<float>(kClearGlintColumns), row / static_cast<float>(kClearGlintRows), 0.0f };
+    clearGlint_->SetUvMatrix(uv);
+    return true;
 }
 
 void GameOverView::UpdateOptions(float textAlpha) {
@@ -275,8 +359,13 @@ void GameOverView::Draw() {
         return;
     }
 
-    // 絵は登録した順に重なる。暗い板、選択肢の板、印の順
+    // 絵は登録した順に重なる。暗い板、（クリアの光・氷の板・きらめき）、選択肢の板、印の順
     renderQueue_->SubmitSprite(dimSprite_.get());
+    if (endType_ == GameEndType::kClear) {
+        renderQueue_->SubmitSprite(clearLightSprite_.get());
+        renderQueue_->SubmitSprite(clearSlab_.get());
+        renderQueue_->SubmitSprite(clearGlint_.get());
+    }
     bool isOptionShown = timer_ >= retryWaitTime_;
     if (isOptionShown) {
         renderQueue_->SubmitSprite(panelFace_.get());

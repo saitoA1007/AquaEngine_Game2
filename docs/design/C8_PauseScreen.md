@@ -16,7 +16,7 @@
   - 開始のワンクッションの間(`isIntroActive_`)
   - ゲームが終わった後(`isGameEnded_`。ゲームオーバーの演出、終わりの表示、クリア)
   - 幕が閉じる間(`isLeaving_`)
-  - 大ボス戦の登場・撃破の演出の間: 演出のクラス(C9、設計子boss-finale)の`IsActive()`ができたときに、`CanOpenPause()`へ条件を足す。C8の時点では演出がまだ入っていないので書いていない。
+  - 大ボス戦の登場・撃破の演出の間(C9。`BossIntroSequence`と`BossVictorySequence`の`IsActive()`。`GameScene::IsBossFinaleActive()`で`CanOpenPause()`に足した。[C9_BossFinale.md](C9_BossFinale.md))
 - ヒットストップ中は開いてよい。
 
 ## 2. 止めるもの
@@ -103,4 +103,4 @@
 ## 未確認のこと
 
 - ゲームを起動しての確認はしていない(Debug x64のビルドまで)。
-- 大ボスの登場・撃破の演出中に開けない条件は、C9が入ったときに足す。
+- 大ボスの登場・撃破の演出中に開けない条件は、C9で足した(ゲームでの確認はC9の確かめることに含める)。

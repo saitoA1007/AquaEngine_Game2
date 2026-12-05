@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <memory>
 #include <random>
 #include "Camera.h"
@@ -10,6 +11,7 @@
 /// 調整値と指数補間を持ち、エンジンのCameraを所有する。
 /// 被弾などで画面を揺らすときは、追従の位置はそのままに、カメラの位置へ揺れだけを足す。
 /// 開始のワンクッションでは高い所から降り、ゲームオーバーでは自機へ寄る（どちらも距離だけを変える）。
+/// 大ボスの登場・撃破の演出（C9）では、見る点を自機から大ボスへ移して戻す（StartFocus、StartFocusReturn）。
 /// </summary>
 class GameCamera {
 public:
@@ -54,6 +56,62 @@ public:
     /// 追従はゲームの時間のまま（世界が止まっても、距離だけは縮む）。
     /// </summary>
     void StartDefeatZoom();
+
+    /// <summary>
+    /// 見る点（注視点）をターゲットから指定の点へ移し、距離を変え始める（大ボスの登場・撃破の演出）。
+    /// 今見ている点と距離から、timeの間にease in outで移す。移し終えたら、戻すまでその点と距離のまま止める。時間は止まらない時間で進む。
+    /// </summary>
+    /// <param name="point">見る点（高さは使わない）</param>
+    /// <param name="distance">見る点からの距離</param>
+    /// <param name="time">移し終えるまでの時間（秒）</param>
+    void StartFocus(const Vector3& point, float distance, float time);
+
+    /// <summary>
+    /// 見る点を指定の点からターゲットへ、距離を普段の距離（distance）へ戻し始める。今見ている点と距離から、timeの間にease in outで戻す。
+    /// 戻し終えたら、普段の追従に戻る。見る点を移していなければ何もしない。
+    /// </summary>
+    /// <param name="time">戻し終えるまでの時間（秒）</param>
+    void StartFocusReturn(float time);
+
+    /// <summary>
+    /// 見る点を移しているか（移す途中・止めている間・戻す途中）を返す。
+    /// </summary>
+    bool IsFocusActive() const { return focusState_ != FocusState::kNone; }
+
+    /// <summary>
+    /// 強さと長さを指定して、画面の揺れを始める。揺れは残り時間に比例して弱まる。揺れている途中なら、強い方を残してやり直す。
+    /// </summary>
+    /// <param name="amplitude">揺れ始めの、各軸の最大のずれ（ワールド単位）</param>
+    /// <param name="time">揺れの長さ（秒。止まらない時間）</param>
+    void StartShake(float amplitude, float time);
+
+    /// <summary>
+    /// 弱まらずに続く揺れの強さを設定する（大ボスが昇る間）。0で止める。時間で弱まる揺れ（StartShake）とは別に足す。
+    /// </summary>
+    /// <param name="amplitude">各軸の最大のずれ（ワールド単位）</param>
+    void SetContinuousShake(float amplitude) { continuousShakeAmplitude_ = (std::max)(amplitude, 0.0f); }
+
+private:
+    // 見る点を移す状態
+    enum class FocusState {
+        kNone,      // 移していない（ターゲットを追従する）
+        kMoving,    // 指定の点へ移す途中と、移し終えて止めている間
+        kReturning, // ターゲットへ戻す途中
+    };
+
+    /// <summary>
+    /// 見る点を移す時間を止まらない時間で進め、このフレームに見る点と距離を求める。
+    /// 移していないときは、追従している点と、降下・寄りで決まる距離をそのまま返す。
+    /// </summary>
+    /// <param name="followDistance">移していないときの距離（UpdateDistanceの結果）</param>
+    /// <param name="outPoint">このフレームに見る点</param>
+    /// <param name="outDistance">このフレームの距離</param>
+    void UpdateFocus(float followDistance, Vector3& outPoint, float& outDistance);
+
+    /// <summary>
+    /// 0〜1の進みを、ゆっくり動き始めてゆっくり止まる形へ変える（ease in out cubic）。
+    /// </summary>
+    static float EaseInOut(float t);
 
 private:
     /// <summary>
@@ -111,6 +169,18 @@ private:
     bool isDefeatZoomActive_ = false;          // ゲームオーバーの寄りを始めたか
     float defeatZoomTimer_ = 0.0f;             // 寄りを始めてからの時間（秒）
     float defeatZoomStartDistance_ = 0.0f;     // 寄り始めたときの距離
+    float shakeAmplitudeNow_ = 0.0f;           // 今の時間で弱まる揺れの、揺れ始めの強さ（StartShakeで決まる）
+    float shakeTimeNow_ = 0.0f;                // 今の時間で弱まる揺れの長さ（秒。StartShakeで決まる）
+    float continuousShakeAmplitude_ = 0.0f;    // 弱まらずに続く揺れの強さ（0なら揺れない）
+    FocusState focusState_ = FocusState::kNone; // 見る点を移す状態
+    float focusTimer_ = 0.0f;                  // 移す・戻すを始めてからの時間（秒）
+    float focusTime_ = 0.0f;                   // 移す・戻すのにかける時間（秒）
+    Vector3 focusFromPoint_ = { 0.0f, 0.0f, 0.0f }; // 移す・戻すを始めたときに見ていた点
+    float focusFromDistance_ = 0.0f;           // 移す・戻すを始めたときの距離
+    Vector3 focusPoint_ = { 0.0f, 0.0f, 0.0f }; // 移す先の点
+    float focusDistance_ = 0.0f;               // 移す先の距離
+    Vector3 viewPoint_ = { 0.0f, 0.0f, 0.0f }; // 前のフレームに見ていた点（移す・戻すの始まりに使う）
+    float viewDistance_ = 0.0f;                // 前のフレームの距離（移す・戻すの始まりに使う）
 
     // エンジン機能
     std::unique_ptr<GameEngine::Camera> camera_;

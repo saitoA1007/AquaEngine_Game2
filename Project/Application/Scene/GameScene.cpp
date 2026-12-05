@@ -47,6 +47,10 @@ void GameScene::Initialize() {
 	// ゲームオーバーの演出を作り直す（始まっていない状態から）
 	defeatSequence_ = std::make_unique<DefeatSequence>();
 
+	// 大ボスの登場と撃破の演出を作り直す（始まっていない状態から）
+	bossIntroSequence_ = std::make_unique<BossIntroSequence>();
+	bossVictorySequence_ = std::make_unique<BossVictorySequence>();
+
 
 	// 背景・カメラ・ライトを設定する
 	SetUpEnvironment();
@@ -130,6 +134,10 @@ void GameScene::Update() {
 
 	// 開始のワンクッションの間は、カメラが降り切るのを待つ
 	UpdateIntro();
+
+	// 大ボスの登場と撃破の演出を進める（演出の外では何もしない）
+	UpdateBossIntro();
+	UpdateBossVictory();
 
 	// 終わりの条件を判定する（ポーズ中は判定しない。デバッグのクリアでポーズのまま終わらないため）
 	if (!isPaused_) {
@@ -235,6 +243,11 @@ void GameScene::LoadAssets() {
 		phaseShardTextureHandles_.push_back(textureManager_->GetHandleByName(name));
 	}
 
+	// 大ボスの撃破の光る割れ目の画像と、クリアの光る氷の板ときらめきの帯の画像を取得する（C9）
+	bossCrackTextureHandle_ = textureManager_->GetHandleByName(kBossCrackName);
+	clearSlabFaceTextureHandle_ = textureManager_->GetHandleByName(kClearSlabFaceName);
+	clearSlabGlintTextureHandle_ = textureManager_->GetHandleByName(kClearSlabGlintName);
+
 	// HPアイコン（3D）のモデルを取得する。破片モデルは核を8個に分けたもの（_cellの破壊グループが1つ）
 	hpHudModels_.frame = modelManager_->GetNameByModel("hpFrame.gltf");
 	hpHudModels_.core = modelManager_->GetNameByModel("hpCore.gltf");
@@ -272,6 +285,9 @@ void GameScene::LoadAssets() {
 	assert(playerViewAssets_.shadowRingTextureHandle != 0);
 	assert(bossMarkerFaceTextureHandle_ != 0);
 	assert(bossMarkerRimTextureHandle_ != 0);
+	assert(bossCrackTextureHandle_ != 0);
+	assert(clearSlabFaceTextureHandle_ != 0);
+	assert(clearSlabGlintTextureHandle_ != 0);
 	for (uint32_t handle : phaseShardTextureHandles_) {
 		assert(handle != 0);
 	}
@@ -366,10 +382,17 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// フェーズの表示と同時に、自機の足元に出す衝撃波（PhaseShockwave。アセットがなければ何も出さない）
 	phaseShockwaveEffect_ = gameObjectManager_->AddObject<PhaseShockwaveEffect>(effectsManager_);
 
+	// 大ボスの登場と撃破の演出のエフェクトと、クリアの画面で舞う氷の粒（アセットがなければ何も出さない。C9）
+	bossFinaleEffect_ = gameObjectManager_->AddObject<BossFinaleEffect>(effectsManager_);
+	clearIceDustEffect_ = gameObjectManager_->AddObject<ClearIceDustEffect>(effectsManager_);
+
 	// 敵（敵一覧とモデルの読み込みに失敗すると例外を投げる）。敵の光の板は敵の弾と同じ板と丸い絵を使う。中ボスの弾のモデルとレーザーの帯は白いテクスチャを使う。
 	// 中ボスの弾が画面の外かはゲームのカメラで調べ、中ボスの攻撃のエフェクトはエンジンのEffectのアセットから作る（アセットがなければ何も出さない）。中ボスのビームの外側には流れる模様を貼る
 	enemyManager_ = gameObjectManager_->AddObject<EnemyManager>(modelManager_, field_->GetRadius(), enemyBulletTextureHandle_, whiteTextureHandle_, bossBeamFlowTextureHandle_, planeXZModel_, shatterEffect_,
 		gameCamera_->GetCamera(), effectsManager_);
+
+	// 大ボスの撃破の光る割れ目の板（XZ平面の板をゲームのカメラへ向ける。C9）
+	bossCrackView_ = gameObjectManager_->AddObject<BossCrackView>(planeXZModel_, bossCrackTextureHandle_, gameCamera_->GetCamera());
 
 	// 自機の弾（敵より後に作る）。プレイヤーが撃つたびに弾を出す。光の板は敵の弾と同じ板と丸い絵を使う。画面の外かはゲームのカメラで調べる。中ボスに弾かれたときは跳ね返る（当たった所の六角形の盾は敵が出す）
 	playerShotManager_ = gameObjectManager_->AddObject<PlayerShotManager>(icicleShotModel, whiteTextureHandle_, planeXZModel_, enemyBulletTextureHandle_, enemyManager_, gameCamera_->GetCamera());
@@ -379,7 +402,12 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	phaseDirector_ = gameObjectManager_->AddObject<PhaseDirector>(enemyManager_->GetDefinitions());
 	phaseDirector_->SetRuleChangedCallback([this]() { ApplySpawnRule(); });
 	phaseDirector_->SetBossSpawnCallback([this](const std::string& bossId) {
-		return enemyManager_->SpawnBoss(bossId, player_->GetPosition(), field_->GetRadius());
+		bool isSpawned = enemyManager_->SpawnBoss(bossId, player_->GetPosition(), field_->GetRadius());
+		// 大ボスが出た瞬間に、登場の演出を始める（C9）
+		if (isSpawned && enemyManager_->IsFinalBossId(bossId)) {
+			StartBossIntro();
+		}
+		return isSpawned;
 		});
 	phaseDirector_->SetBossRemoveCallback([this]() { enemyManager_->RemoveBosses(); });
 	// 最初の出現ルールは、開始のワンクッションの終わり（FinishIntro）で渡す
@@ -387,13 +415,17 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// アイテム（プレイヤーと敵より後に作る）。正八面体はHPアイコンの核と同じモデルを使う
 	itemManager_ = gameObjectManager_->AddObject<ItemManager>(player_, gameCamera_->GetCamera(), fontManager_, hpHudModels_.core);
 
-	// 撃破の通知で、連鎖数を数え、アイテムを落とし、中ボスならフェーズを進めて、回復とフェーズの表示を出す
+	// 撃破の通知で、連鎖数を数え、アイテムを落とし、中ボスならフェーズを進めて、回復とフェーズの表示を出す。
+	// 大ボスなら、フェーズの進行でクリアの状態になった後に撃破の演出を始める（C9）
 	enemyManager_->SetDefeatCallback([this](const EnemyDefeatInfo& info) {
 		comboPopupView_->AddHit(info.chainId, info.position);
 		itemManager_->TryDrop(info.position);
 		if (info.isBoss) {
 			phaseDirector_->OnBossDefeated();
 			PlayBossDefeatReward();
+		}
+		if (info.isFinalBoss) {
+			StartBossVictory();
 		}
 		});
 
@@ -422,8 +454,9 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	phaseBannerView_->SetAppearCallback([this]() { phaseShockwaveEffect_->Play(player_->GetPosition()); });
 
 
-	// ゲームオーバーの表示（幕の次に手前に重ねる）
-	gameOverView_ = gameObjectManager_->AddObject<GameOverView>(inputCommand_, fontManager_, whiteTextureHandle_, controlGuideTextures_);
+	// ゲームオーバーの表示（幕の次に手前に重ねる）。クリアの光る氷の板ときらめきの帯の画像も渡す
+	gameOverView_ = gameObjectManager_->AddObject<GameOverView>(inputCommand_, fontManager_, whiteTextureHandle_, controlGuideTextures_,
+		clearSlabFaceTextureHandle_, clearSlabGlintTextureHandle_);
 
 	// ポーズ画面（終わりの表示と同じ絵を使う。幕より奥に置くため幕より前に作る）
 	pauseView_ = gameObjectManager_->AddObject<PauseView>(inputCommand_, fontManager_, whiteTextureHandle_, controlGuideTextures_);
@@ -475,6 +508,16 @@ void GameScene::UpdateTimeScale() {
 		return;
 	}
 
+	// 大ボスの登場の演出の間は世界を止め、撃破の演出の間はスロー（引いて戻る間は1倍）にする
+	if (bossIntroSequence_->IsActive()) {
+		FpsCounter::SetTimeScale(bossIntroSequence_->GetTimeScale());
+		return;
+	}
+	if (bossVictorySequence_->IsActive()) {
+		FpsCounter::SetTimeScale(bossVictorySequence_->GetTimeScale());
+		return;
+	}
+
 	FpsCounter::SetTimeScale(1.0f);
 }
 
@@ -489,15 +532,19 @@ void GameScene::CheckGameEnd() {
 		return;
 	}
 
-	// 最後のフェーズの大ボスを倒したらクリア
-	if (phaseDirector_->IsCleared()) {
+	// 最後のフェーズの大ボスを倒したら、撃破の演出の終わり（UpdateBossVictory）でクリアにする。演出が始められなかったときだけ、すぐクリアにする
+	if (phaseDirector_->IsCleared() && !bossVictorySequence_->IsStarted()) {
 		EndGame(GameEndType::kClear);
 		return;
 	}
 
 #ifdef USE_IMGUI
-	// デバッグキーでもクリアにする
-	if (inputCommand_->IsCommandActive("DebugClear")) {
+	// デバッグキーでもクリアにする。大ボスの演出の途中は何もしない
+	if (inputCommand_->IsCommandActive("DebugClear") && !IsBossFinaleActive()) {
+		// 大ボスが出ていれば、とどめを入れたのと同じく倒して、撃破の演出を最後まで流す（撃破の通知からStartBossVictoryが呼ばれる）
+		if (enemyManager_->DefeatFinalBossForDebug()) {
+			return;
+		}
 		EndGame(GameEndType::kClear);
 	}
 #endif
@@ -514,9 +561,14 @@ void GameScene::EndGame(GameEndType endType) {
 	bossMarkerView_->SetVisible(false);
 	phaseBannerView_->SetVisible(false);
 
-	// クリアはすぐに表示を開く。ゲームオーバーは演出（スロー → 凍り付き）の後に開く
+	// 大ボスの撃破の演出の途中で自機がやられたら、ゲームオーバーを優先して演出を打ち切る（C9）
+	AbortBossVictory();
+
+	// クリアはすぐに表示を開き、フィールドに氷の粒を舞わせる（大ボスの撃破の演出は、ここへ来る前に終わっている。C9）。
+	// ゲームオーバーは演出（スロー → 凍り付き）の後に開く
 	if (endType == GameEndType::kClear) {
 		gameOverView_->Open(endType);
+		clearIceDustEffect_->Play(player_->GetPosition());
 		return;
 	}
 	StartDefeat();
@@ -566,6 +618,173 @@ void GameScene::UpdateGameEnd() {
 	StartLeaving(choice);
 }
 
+void GameScene::StartBossIntro() {
+	// 演出の位置は、出た瞬間の大ボスの位置（世界が止まるので動かない）
+	float visualScale = 0.0f;
+	if (!enemyManager_->TryGetFinalBoss(finaleBossPosition_, visualScale, finaleBossShellRadius_)) {
+		return;
+	}
+	finaleBossCenterHeight_ = visualScale;
+
+	bossIntroSequence_->Start();
+
+	// 世界を止めている間は動けず撃てない。振動はゲームの時間で進むため、止めないと鳴り続ける
+	player_->SetInputEnabled(false);
+	padVibration_->Stop();
+	bossMarkerView_->SetVisible(false);
+
+	// 大ボスは床の下に隠しておき、カメラを大ボスへ寄せ始める
+	enemyManager_->SetFinalBossRise(bossIntroSequence_->GetRiseHeight(), bossIntroSequence_->GetRiseScale());
+	gameCamera_->StartFocus(finaleBossPosition_, bossIntroSequence_->GetFocusDistance(), bossIntroSequence_->GetFocusTime());
+
+	// このフレームから世界を止める
+	UpdateTimeScale();
+}
+
+void GameScene::UpdateBossIntro() {
+	if (!bossIntroSequence_->IsActive()) {
+		return;
+	}
+
+	// 止まらない時間で進め、昇る見た目を毎フレーム渡す
+	bool isChanged = bossIntroSequence_->Update(FpsCounter::GetDeltaTime());
+	enemyManager_->SetFinalBossRise(bossIntroSequence_->GetRiseHeight(), bossIntroSequence_->GetRiseScale());
+	if (!isChanged) {
+		return;
+	}
+
+	// 状態が変わったフレームだけ、次の演出を出す
+	switch (bossIntroSequence_->GetState()) {
+	case BossIntroSequence::State::kRise:
+		// 床に炎の輪が広がり、炎の粒の柱が昇る。昇る間は画面が弱く揺れ続ける
+		bossFinaleEffect_->PlayIntroRise(finaleBossPosition_);
+		gameCamera_->SetContinuousShake(bossIntroSequence_->GetRiseShakeAmplitude());
+		break;
+	case BossIntroSequence::State::kBurst:
+		// 燃え上がり。炎の衝撃波、強い揺れ、振動
+		bossFinaleEffect_->StopIntroPillar();
+		bossFinaleEffect_->PlayIntroBurst(finaleBossPosition_);
+		gameCamera_->SetContinuousShake(0.0f);
+		gameCamera_->StartShake(bossIntroSequence_->GetBurstShakeAmplitude(), bossIntroSequence_->GetBurstShakeTime());
+		padVibration_->PlayImpact();
+		break;
+	case BossIntroSequence::State::kReturn:
+		gameCamera_->StartFocusReturn(bossIntroSequence_->GetReturnTime());
+		break;
+	case BossIntroSequence::State::kFinished:
+		FinishBossIntro();
+		break;
+	default:
+		break;
+	}
+}
+
+void GameScene::FinishBossIntro() {
+	// 昇る見た目を戻し、動ける・撃てるようにする（世界はUpdateTimeScaleで動き出す）
+	enemyManager_->SetFinalBossRise(0.0f, 1.0f);
+	player_->SetInputEnabled(true);
+	bossMarkerView_->SetVisible(true);
+
+	// 開始のワンクッションの終わりと同じく、「FINAL PHASE」を出す（文字が出た瞬間に足元の衝撃波が出る）
+	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), 0.0f);
+}
+
+void GameScene::StartBossVictory() {
+	// ゲームが終わった後（ゲームオーバーのスローの間に残った弾で倒したときなど）と、2回目は始めない
+	if (isGameEnded_ || bossVictorySequence_->IsStarted()) {
+		return;
+	}
+
+	// 演出の位置は、倒して残している大ボスの位置
+	float visualScale = 0.0f;
+	if (!enemyManager_->TryGetFinalBoss(finaleBossPosition_, visualScale, finaleBossShellRadius_)) {
+		return;
+	}
+	finaleBossCenterHeight_ = visualScale;
+
+	bossVictorySequence_->Start();
+
+	// 動けず撃てない。中ボスの目印を隠し、カメラを大ボスへ寄せ始める
+	player_->SetInputEnabled(false);
+	bossMarkerView_->SetVisible(false);
+	gameCamera_->StartFocus(finaleBossPosition_, bossVictorySequence_->GetZoomDistance(), bossVictorySequence_->GetZoomTime());
+}
+
+void GameScene::UpdateBossVictory() {
+	if (!bossVictorySequence_->IsActive()) {
+		return;
+	}
+
+	// 状態が変わったフレームと、ひびが広がったフレームだけ、次の演出を出す
+	if (!bossVictorySequence_->Update(FpsCounter::GetDeltaTime())) {
+		return;
+	}
+
+	switch (bossVictorySequence_->GetState()) {
+	case BossVictorySequence::State::kCrack:
+		PlayBossCrack(bossVictorySequence_->GetCrackCount());
+		break;
+	case BossVictorySequence::State::kShatter:
+		PlayBossShatter();
+		break;
+	case BossVictorySequence::State::kPullBack:
+		// 世界を1倍に戻し（UpdateTimeScale）、カメラを自機の位置・元の距離へ引いて戻す
+		gameCamera_->StartFocusReturn(bossVictorySequence_->GetReturnTime());
+		break;
+	case BossVictorySequence::State::kFinished:
+		EndGame(GameEndType::kClear);
+		break;
+	default:
+		break;
+	}
+}
+
+void GameScene::AbortBossVictory() {
+	if (!bossVictorySequence_->IsActive()) {
+		return;
+	}
+	bossVictorySequence_->Abort();
+
+	// 割れ目の板を消し、カメラを自機へ戻す（ゲームオーバーの寄りが自機へ向かうように）。
+	// 残した大ボスは凍った姿のまま止めておく
+	bossCrackView_->Hide();
+	gameCamera_->StartFocusReturn(bossVictorySequence_->GetReturnTime());
+}
+
+void GameScene::PlayBossCrack(int32_t crackCount) {
+	// 回を追うごとに強める
+	float strength = bossVictorySequence_->GetCrackStrength(crackCount);
+	Vector3 center = { finaleBossPosition_.x, finaleBossCenterHeight_, finaleBossPosition_.z };
+
+	// 光る割れ目の板を広げ、大ボスを白く光らせる。光る時間は止まらない時間で決めるので、ゲームの時間（スロー）へ直して渡す
+	bossCrackView_->Show(center, finaleBossShellRadius_, crackCount, bossVictorySequence_->GetMaxCrackCount());
+	enemyManager_->FlashHeldFinalBoss(bossVictorySequence_->GetCrackFlashTime() * bossVictorySequence_->GetSlowScale());
+
+	// 閃光、小さな破片、小さな揺れ
+	splitFlashEffect_->Play(center);
+	shatterEffect_->Spawn(finaleBossPosition_, bossVictorySequence_->GetCrackShardRadius() * strength);
+	gameCamera_->StartShake(bossVictorySequence_->GetCrackShakeAmplitude() * strength, bossVictorySequence_->GetCrackShakeTime());
+}
+
+void GameScene::PlayBossShatter() {
+	// 割れ目の板を消し、大ボスを大きな破片にして砕く
+	bossCrackView_->Hide();
+	enemyManager_->ShatterHeldFinalBoss(bossVictorySequence_->GetShatterRadiusScale());
+
+	// 同じ瞬間に、残った雑魚を割り（通知なし）、弾を消し、雑魚の出現を止める
+	enemyManager_->ShatterAllEnemies();
+	enemyManager_->StopSpawning();
+
+	// 白と水色の衝撃波、炎が吹き消える粒、強い揺れ、振動
+	bossFinaleEffect_->PlayShatter(finaleBossPosition_, finaleBossCenterHeight_);
+	gameCamera_->StartShake(bossVictorySequence_->GetShatterShakeAmplitude(), bossVictorySequence_->GetShatterShakeTime());
+	padVibration_->PlayImpact();
+}
+
+bool GameScene::IsBossFinaleActive() const {
+	return bossIntroSequence_->IsActive() || bossVictorySequence_->IsActive();
+}
+
 void GameScene::StartLeaving(GameEndChoice choice) {
 	isLeaving_ = true;
 	nextSceneName_ = (choice == GameEndChoice::kTitle) ? kTitleSceneName : kGameSceneName;
@@ -597,9 +816,9 @@ void GameScene::UpdateLeaving() {
 }
 
 bool GameScene::CanOpenPause() const {
-	// 自機を操作できる間だけ開ける。開始のワンクッション、ゲームが終わった後（ゲームオーバーの演出・終わりの表示・クリア）、幕が閉じる間は開けない。
-	// 大ボス戦の登場・撃破の演出の間の条件は、演出のクラス（C9）ができたときにここへ足す
-	if (isIntroActive_ || isGameEnded_ || isLeaving_) {
+	// 自機を操作できる間だけ開ける。開始のワンクッション、大ボスの登場・撃破の演出の間（C9）、
+	// ゲームが終わった後（ゲームオーバーの演出・終わりの表示・クリア）、幕が閉じる間は開けない
+	if (isIntroActive_ || IsBossFinaleActive() || isGameEnded_ || isLeaving_) {
 		return false;
 	}
 	return true;
@@ -688,6 +907,11 @@ void GameScene::PlayBossDefeatReward() {
 		playerHealEffect_->Play();
 	}
 
+	// 最後のフェーズ（大ボス）へ入るときは回復だけ。「FINAL PHASE」と足元の衝撃波は、大ボスの登場の演出の後に出す（C9）
+	if (phaseDirector_->GetPhase() >= phaseDirector_->GetPhaseCount()) {
+		return;
+	}
+
 	// 中ボスが割れる閃光を先に見せるため、少し遅らせてフェーズの表示を出す
 	phaseBannerView_->Show(phaseDirector_->GetPhase(), phaseDirector_->GetPhaseCount(), bannerDelay_);
 }
@@ -716,8 +940,8 @@ void GameScene::StepEnemies() {
 	EnemyOutput output = enemyManager_->UpdateEnemies(input);
 
 	// 結果をプレイヤーへ反映する。実際にHPが減ったときだけ、被弾の演出と振動を出す。
-	// ゲームが終わった後（ゲームオーバーの演出のスローの間）は、砕けた核へ当たっても何も起こさない
-	if (!isGameEnded_ && player_->TakeDamage(output.damage)) {
+	// ゲームが終わった後（ゲームオーバーの演出のスローの間）は、砕けた核へ当たっても何も起こさない。大ボスの演出の間は被弾しない
+	if (!isGameEnded_ && !IsBossFinaleActive() && player_->TakeDamage(output.damage)) {
 		PlayDamageReaction();
 	}
 	player_->ApplyPushback(output.pushback);

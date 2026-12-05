@@ -168,6 +168,83 @@ public:
     /// <returns>中ボスが出ていればtrue。出ていなければ引数を変えずにfalse</returns>
     bool TryGetBossPosition(Vector3& outPosition, float& outVisualScale) const;
 
+    /// <summary>
+    /// 敵一覧のIDが大ボス（種類がBossFinal）の行かを返す。大ボスの登場の演出を始めるかの判定に使う（C9）。
+    /// </summary>
+    /// <param name="id">敵一覧の行のID</param>
+    bool IsFinalBossId(const std::string& id) const;
+
+    /// <summary>
+    /// 出ている大ボス（倒して残している間も含む）の位置と見た目の大きさと、凍ったときの殻の半径を返す（C9の演出の位置に使う）。
+    /// </summary>
+    /// <param name="outPosition">大ボスの位置（足元。高さは0）</param>
+    /// <param name="outVisualScale">見た目の大きさ（球の半径。体の中心の高さと同じ）</param>
+    /// <param name="outShellRadius">凍ったときの氷の殻の半径</param>
+    /// <returns>大ボスが出ていればtrue。出ていなければ引数を変えずにfalse</returns>
+    bool TryGetFinalBoss(Vector3& outPosition, float& outVisualScale, float& outShellRadius) const;
+
+    /// <summary>
+    /// 大ボスの登場の演出で、床の下から昇る見た目を設定する（描画だけ。当たりと位置は変えない）。演出の外では(0, 1)にする。
+    /// </summary>
+    /// <param name="height">見た目の床からの高さのずれ（ワールド単位。負なら床の下）</param>
+    /// <param name="scale">見た目の大きさの倍率（足元を中心に拡縮する。0で見えない）</param>
+    void SetFinalBossRise(float height, float scale) {
+        finalBossRiseHeight_ = height;
+        finalBossRiseScale_ = scale;
+    }
+
+    /// <summary>
+    /// 倒して残している大ボスがいるかを返す（撃破の演出の間）。
+    /// </summary>
+    bool HasHeldFinalBoss() const { return heldFinalBoss_ != nullptr; }
+
+    /// <summary>
+    /// 残している大ボスを白く光らせる（撃破の演出のひび）。中ボスに分裂弾が当たったときと同じ白く光る処理を使う。
+    /// </summary>
+    /// <param name="time">白く光る時間（秒。ゲームの時間で減る）</param>
+    void FlashHeldFinalBoss(float time);
+
+    /// <summary>
+    /// 残している大ボスを砕いて使い終える（撃破の演出の終わり）。普段の割れる半径にradiusScaleを掛けた大きな破片を飛ばす。撃破の通知は出さない（とどめのときに出し済み）。
+    /// </summary>
+    /// <param name="radiusScale">破片の半径の倍率（普段の割れる半径に対する倍率）</param>
+    void ShatterHeldFinalBoss(float radiusScale);
+
+    /// <summary>
+    /// 残している大ボス以外の使用中の敵を、全て割って使い終える（大ボスが砕けると同時に、残った雑魚が凍って割れる）。
+    /// 破片は飛ばすが、撃破の通知（連鎖数・アイテム・フェーズ）は出さない。敵の弾と中ボスの弾も全て消す（レーザーは撃つ敵がいなくなると消える）。
+    /// </summary>
+    void ShatterAllEnemies();
+
+    /// <summary>
+    /// 雑魚の出現を止める（大ボスが砕けた後）。シーンを作り直すまで止めたまま。
+    /// </summary>
+    void StopSpawning() { isSpawnStopped_ = true; }
+
+    /// <summary>
+    /// デバッグのクリア（F8）用。出ている大ボスを、凍った大ボスにとどめを入れたのと同じように倒して残す（凍っていなければ凍らせてから）。
+    /// 撃破の通知も、とどめと同じく1回出す。
+    /// </summary>
+    /// <returns>大ボスが出ていて倒せたらtrue。出ていない、またはもう倒して残しているときはfalse</returns>
+    bool DefeatFinalBossForDebug();
+
+private:
+    /// <summary>
+    /// 凍った大ボスにとどめが入ったときの処理。消さずに凍った姿のまま残し、撃破を1回だけ通知する（C9）。
+    /// 残している間は更新も当たりもしない（凍りの時間が進まず、解けない）。
+    /// </summary>
+    /// <param name="enemy">倒した大ボス（凍っていること）</param>
+    /// <param name="chainId">撃破の通知に添える連鎖のID</param>
+    void HoldFinalBoss(Enemy* enemy, uint32_t chainId);
+
+    /// <summary>
+    /// 大ボスの登場の演出の、昇る見た目の行列を本体や光の板の行列へ掛ける（足元を中心に拡縮し、高さをずらす）。
+    /// 大ボス以外と、演出の外（高さ0、大きさ1）はそのまま返す。
+    /// </summary>
+    /// <param name="enemy">描く敵</param>
+    /// <param name="matrix">元の行列</param>
+    Matrix4x4 ApplyFinalBossRise(const Enemy& enemy, const Matrix4x4& matrix) const;
+
 private:
     /// <summary>
     /// 凍っていない中ボスに弾が当たった処理。自機の弾は弾いて当たった所に六角形の盾を一瞬光らせ、分裂弾は凍りを進めて白く光らせ、閾値に届いたら凍らせる。
@@ -408,6 +485,10 @@ private:
     std::unique_ptr<BossLaserPool> bossLaserPool_;   // 中ボスのレーザーと予告（中ボスへはEnemyContextのポインタで渡す）
     std::unique_ptr<BossBarrierView> barrierView_;  // 自機の弾が中ボスに弾かれた所の六角形の盾
     std::vector<float> hitFlashTimers_; // 行ごとの白く光る残り時間（秒。pools_と同じ並び。中ボスの行だけが使う）
+    Enemy* heldFinalBoss_ = nullptr;     // 倒して凍った姿のまま残している大ボス（pools_が所有する。砕いたらnullptr。C9）
+    float finalBossRiseHeight_ = 0.0f;   // 大ボスの昇る見た目の、床からの高さのずれ（登場の演出の間だけ0でない）
+    float finalBossRiseScale_ = 1.0f;    // 大ボスの昇る見た目の大きさの倍率（登場の演出の間だけ1でない）
+    bool isSpawnStopped_ = false;        // 雑魚の出現を止めたか（大ボスが砕けた後）
 
     // 描画
     GameEngine::WorldTransform drawTransform_; // 全個体で使い回す（行列は登録時に取り込まれる）

@@ -356,7 +356,8 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
 }
 
 void EnemyManager::SpawnEnemies(const EnemyInput& input, float deltaTime) {
-    if (pools_.empty()) {
+    // 大ボスが砕けた後は出さない
+    if (pools_.empty() || isSpawnStopped_) {
         return;
     }
 
@@ -480,7 +481,8 @@ void EnemyManager::CollectActiveEnemies() {
     active_.clear();
     for (EnemyPool& pool : pools_) {
         for (std::unique_ptr<Enemy>& enemy : pool.enemies) {
-            if (enemy->IsActive()) {
+            // 倒して残している大ボスは、更新・グリッド・接触から外す（凍りの時間が進まず解けない。2回目の撃破もしない）
+            if (enemy->IsActive() && enemy.get() != heldFinalBoss_) {
                 active_.push_back(enemy.get());
             }
         }
@@ -539,6 +541,12 @@ void EnemyManager::UpdateMotions(float deltaTime) {
 }
 
 void EnemyManager::ShatterEnemy(Enemy* enemy, uint32_t chainId) {
+    // 大ボスは割らずに凍った姿のまま残す（撃破の演出の終わりに砕く。C9）
+    if (EnemyDefinitionIO::IsFinalBossKind(enemy->GetDefinition()->kind)) {
+        HoldFinalBoss(enemy, chainId);
+        return;
+    }
+
     // 氷の殻の破片を飛ばす
     float scale = enemy->GetVisualScale();
     Vector3 position = enemy->GetPosition();
@@ -587,8 +595,8 @@ void EnemyManager::CollectOffscreenBossTargets(const Vector3& center, float radi
         }
 
         for (const std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
-            // 使用中で、凍っていないボスだけが対象（凍ったボスを割るのは画面の中だけ）
-            if (!enemy->IsActive() || enemy->IsFrozen()) {
+            // 使用中で、凍っていないボスだけが対象（凍ったボスを割るのは画面の中だけ。倒して残している大ボスも外す）
+            if (!enemy->IsActive() || enemy->IsFrozen() || enemy.get() == heldFinalBoss_) {
                 continue;
             }
 
@@ -605,8 +613,8 @@ void EnemyManager::CollectOffscreenBossTargets(const Vector3& center, float radi
 }
 
 bool EnemyManager::GetTargetPosition(const EnemyTarget& target, Vector3& position) const {
-    // 倒された、または再利用されて別の敵になっていれば無効
-    if (target.enemy == nullptr || !target.enemy->IsActive() || target.enemy->GetSerial() != target.serial) {
+    // 倒された、または再利用されて別の敵になっていれば無効。倒して残している大ボスも無効（2回目の撃破をしない）
+    if (target.enemy == nullptr || !target.enemy->IsActive() || target.enemy->GetSerial() != target.serial || target.enemy == heldFinalBoss_) {
         return false;
     }
 
@@ -744,6 +752,9 @@ void EnemyManager::RemoveBosses() {
         }
         hitFlashTimers_[poolIndex] = 0.0f;
     }
+
+    // 残している大ボスも消したので、指す先をなくす
+    heldFinalBoss_ = nullptr;
 }
 
 bool EnemyManager::TryGetBossPosition(Vector3& outPosition, float& outVisualScale) const {
@@ -763,6 +774,134 @@ bool EnemyManager::TryGetBossPosition(Vector3& outPosition, float& outVisualScal
         }
     }
     return false;
+}
+
+bool EnemyManager::IsFinalBossId(const std::string& id) const {
+    for (const EnemyDefinition& def : definitions_) {
+        if (def.id == id) {
+            return EnemyDefinitionIO::IsFinalBossKind(def.kind);
+        }
+    }
+    return false;
+}
+
+bool EnemyManager::TryGetFinalBoss(Vector3& outPosition, float& outVisualScale, float& outShellRadius) const {
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        if (!EnemyDefinitionIO::IsFinalBossKind(definitions_[poolIndex].kind)) {
+            continue;
+        }
+
+        // 大ボスは1体だけ出るので、最初に見つけた使用中の個体を返す
+        for (const std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
+            if (!enemy->IsActive()) {
+                continue;
+            }
+            outPosition = enemy->GetPosition();
+            outVisualScale = enemy->GetVisualScale();
+            outShellRadius = enemy->GetVisualScale() * shellScale_;
+            return true;
+        }
+    }
+    return false;
+}
+
+void EnemyManager::HoldFinalBoss(Enemy* enemy, uint32_t chainId) {
+    // 2回目は来ない（残している間は当たらない）が、念のため1回だけ受け付ける
+    if (heldFinalBoss_ != nullptr) {
+        return;
+    }
+    heldFinalBoss_ = enemy;
+
+    // 撃破の通知は、とどめのこの1回だけ出す（フェーズの進行でクリアの状態になり、撃破の演出が始まる）
+    if (!defeatCallback_) {
+        return;
+    }
+    EnemyDefeatInfo defeat;
+    defeat.position = enemy->GetPosition();
+    defeat.isBoss = true;
+    defeat.isFinalBoss = true;
+    defeat.chainId = chainId;
+    defeatCallback_(defeat);
+}
+
+void EnemyManager::FlashHeldFinalBoss(float time) {
+    if (heldFinalBoss_ == nullptr) {
+        return;
+    }
+    hitFlashTimers_[GetPoolIndex(*heldFinalBoss_)] = (std::max)(time, 0.0f);
+}
+
+void EnemyManager::ShatterHeldFinalBoss(float radiusScale) {
+    if (heldFinalBoss_ == nullptr) {
+        return;
+    }
+
+    // 普段の割れる半径より大きな破片を飛ばして使い終える。通知はとどめのときに出し済み
+    float radius = heldFinalBoss_->GetVisualScale() * shellScale_ * radiusScale;
+    shatterEffect_->Spawn(heldFinalBoss_->GetPosition(), radius);
+    hitFlashTimers_[GetPoolIndex(*heldFinalBoss_)] = 0.0f;
+    heldFinalBoss_->Shatter();
+    heldFinalBoss_ = nullptr;
+}
+
+void EnemyManager::ShatterAllEnemies() {
+    for (EnemyPool& pool : pools_) {
+        for (std::unique_ptr<Enemy>& enemy : pool.enemies) {
+            if (!enemy->IsActive() || enemy.get() == heldFinalBoss_) {
+                continue;
+            }
+
+            // 凍っていない敵も凍って割れたように、破片だけを飛ばす（撃破の通知は出さない）
+            shatterEffect_->Spawn(enemy->GetPosition(), enemy->GetVisualScale() * shellScale_);
+            enemy->Shatter();
+        }
+    }
+
+    // 飛んでいる弾を全て消す。レーザーは撃つ敵がいなくなるので、次のフレームから出ない
+    bulletPool_->Clear();
+    bossBulletPool_->Clear();
+}
+
+bool EnemyManager::DefeatFinalBossForDebug() {
+    if (heldFinalBoss_ != nullptr) {
+        return false;
+    }
+
+    for (size_t poolIndex = 0; poolIndex < pools_.size(); ++poolIndex) {
+        if (!EnemyDefinitionIO::IsFinalBossKind(definitions_[poolIndex].kind)) {
+            continue;
+        }
+        for (std::unique_ptr<Enemy>& enemy : pools_[poolIndex].enemies) {
+            if (!enemy->IsActive()) {
+                continue;
+            }
+
+            // 凍った姿で残すので、凍っていなければ凍らせてから、とどめと同じく残す
+            if (!enemy->IsFrozen()) {
+                enemy->Freeze(frozenDuration_);
+            }
+            HoldFinalBoss(enemy.get(), 0);
+            return true;
+        }
+    }
+    return false;
+}
+
+Matrix4x4 EnemyManager::ApplyFinalBossRise(const Enemy& enemy, const Matrix4x4& matrix) const {
+    if (!EnemyDefinitionIO::IsFinalBossKind(enemy.GetDefinition()->kind)) {
+        return matrix;
+    }
+    if (finalBossRiseHeight_ == 0.0f && finalBossRiseScale_ == 1.0f) {
+        return matrix;
+    }
+
+    // 足元を原点へ移して拡縮し、足元へ戻してから高さをずらす。大きさ0でも行列が潰れないよう、ごく小さい値にする
+    const Vector3& foot = enemy.GetPosition();
+    float scale = (std::max)(finalBossRiseScale_, 0.0001f);
+    Matrix4x4 toOrigin = Matrix4x4::MakeTranslateMatrix({ -foot.x, 0.0f, -foot.z });
+    Matrix4x4 scaling = Matrix4x4::MakeScaleMatrix({ scale, scale, scale });
+    Matrix4x4 back = Matrix4x4::MakeTranslateMatrix({ foot.x, finalBossRiseHeight_, foot.z });
+    return matrix * toOrigin * scaling * back;
 }
 
 void EnemyManager::ResolveWalls(const EnemyInput& input, float deltaTime) {
@@ -920,8 +1059,8 @@ void EnemyManager::Draw() {
                 continue;
             }
 
-            // 本体は移動の向きへ向け、行ごとの動き（回る・転がる・揺れる）を足す
-            drawTransform_.SetWorldMatrix(MakeBodyMatrix(*enemy, poolIndex, slot));
+            // 本体は移動の向きへ向け、行ごとの動き（回る・転がる・揺れる）を足す。大ボスは登場の演出の間、床の下から昇る
+            drawTransform_.SetWorldMatrix(ApplyFinalBossRise(*enemy, MakeBodyMatrix(*enemy, poolIndex, slot)));
             renderQueue_->SubmitRaytracingModel(pool.visual->model, drawTransform_, &pool.visual->refBuffers);
 
             // 殻は球なので回さず揺らさない。球が地面に接するよう、見た目の大きさに合わせて高さを決める
@@ -931,9 +1070,10 @@ void EnemyManager::Draw() {
             // 凍結中は氷の殻を重ねる
             if (enemy->IsFrozen()) {
                 // 解放の直前は、殻を縮めて溶けるように見せる（残り時間が短いほど小さく、イーズアウト）
+                // 倒して残している大ボスは溶かさない（残りの時間が短いときに倒しても、縮んだ殻にしない）
                 float melt = 1.0f;
                 float remaining = enemy->GetFrozenTimeRemaining();
-                if (meltTime_ > 0.0f && remaining < meltTime_) {
+                if (meltTime_ > 0.0f && remaining < meltTime_ && enemy != heldFinalBoss_) {
                     float t = (std::max)(remaining / meltTime_, 0.0f);
                     melt = t * (2.0f - t);
                 }
@@ -979,7 +1119,7 @@ uint32_t EnemyManager::BuildGlowInstances() {
             float half = (std::max)(enemy->GetVisualScale() * glowScale_, 0.001f);
             Vector3 position = { enemy->GetPosition().x, glowHeight_, enemy->GetPosition().z };
             WorldTransforms::TransformData& data = glowTransforms_.transformDatas_[count];
-            data.worldMatrix = Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, 0.0f, 0.0f }, { half, 1.0f, half });
+            data.worldMatrix = ApplyFinalBossRise(*enemy, Math::MakeWorldMatrixFromEulerRotation(position, { 0.0f, 0.0f, 0.0f }, { half, 1.0f, half }));
             data.color = glowColor_;
             ++count;
         }

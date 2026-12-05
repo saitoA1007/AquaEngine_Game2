@@ -71,6 +71,11 @@ public:
     int32_t HitPlayer(const Vector3& playerPosition, float playerRadius);
 
     /// <summary>
+    /// 飛んでいる弾を全て消す（大ボスが砕けたとき。C9）。火の粉の尾は発生だけ止め、出ている火の粉は寿命まで残す。
+    /// </summary>
+    void Clear();
+
+    /// <summary>
     /// 飛んでいる弾のモデルと光の板と、エフェクトを描画キューへ登録する。
     /// </summary>
     /// <param name="renderQueue">登録先</param>

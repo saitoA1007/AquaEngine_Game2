@@ -145,6 +145,14 @@ void BossBulletPool::Update(float deltaTime, float fieldRadius) {
     ringEffects_->Update(deltaTime);
 }
 
+void BossBulletPool::Clear() {
+    for (Bullet& bullet : bullets_) {
+        if (bullet.isActive) {
+            Deactivate(bullet);
+        }
+    }
+}
+
 int32_t BossBulletPool::HitPlayer(const Vector3& playerPosition, float playerRadius) {
     int32_t damage = 0;
     float reach = playerRadius + hitRadius_;

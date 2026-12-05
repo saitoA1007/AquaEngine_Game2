@@ -200,6 +200,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Effect\SplitFlashEffect.cpp" />
     <ClCompile Include="Application\Game\Effect\PlayerHealEffect.cpp" />
     <ClCompile Include="Application\Game\Effect\PhaseShockwaveEffect.cpp" />
+    <ClCompile Include="Application\Game\Effect\ClearIceDustEffect.cpp" />
+    <ClCompile Include="Application\Game\Effect\BossFinaleEffect.cpp" />
     <ClCompile Include="Application\Game\Effect\EffectPool.cpp" />
     <ClCompile Include="Application\Game\Player\PadVibration.cpp" />
     <ClCompile Include="Application\Game\Player\PlayerShotManager.cpp" />
@@ -212,6 +214,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\Enemy\BossBulletPool.cpp" />
     <ClCompile Include="Application\Game\Enemy\BossLaserPool.cpp" />
     <ClCompile Include="Application\Game\Enemy\BossBarrierView.cpp" />
+    <ClCompile Include="Application\Game\Enemy\BossCrackView.cpp" />
     <ClCompile Include="Application\Game\Enemy\BossAttacks.cpp" />
     <ClCompile Include="Application\Game\Enemy\RadialBossEnemy.cpp" />
     <ClCompile Include="Application\Game\Enemy\LaserBossEnemy.cpp" />
@@ -237,6 +240,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Game\UI\TitleCoreView.cpp" />
     <ClCompile Include="Application\Game\Camera\TitleCamera.cpp" />
     <ClCompile Include="Application\Scene\DefeatSequence.cpp" />
+    <ClCompile Include="Application\Scene\BossVictorySequence.cpp" />
+    <ClCompile Include="Application\Scene\BossIntroSequence.cpp" />
     <ClCompile Include="Application\Game\UI\SceneCurtainView.cpp" />
     <ClCompile Include="Application\Game\Item\ItemManager.cpp" />
     <ClCompile Include="Application\Game\Item\ItemView.cpp" />
@@ -666,6 +671,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Effect\SplitFlashEffect.h" />
     <ClInclude Include="Application\Game\Effect\PlayerHealEffect.h" />
     <ClInclude Include="Application\Game\Effect\PhaseShockwaveEffect.h" />
+    <ClInclude Include="Application\Game\Effect\ClearIceDustEffect.h" />
+    <ClInclude Include="Application\Game\Effect\BossFinaleEffect.h" />
     <ClInclude Include="Application\Game\Effect\EffectPool.h" />
     <ClInclude Include="Application\Game\Player\PadVibration.h" />
     <ClInclude Include="Application\Game\Player\PlayerShotManager.h" />
@@ -678,6 +685,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\Enemy\BossBulletPool.h" />
     <ClInclude Include="Application\Game\Enemy\BossLaserPool.h" />
     <ClInclude Include="Application\Game\Enemy\BossBarrierView.h" />
+    <ClInclude Include="Application\Game\Enemy\BossCrackView.h" />
     <ClInclude Include="Application\Game\Enemy\BossAttacks.h" />
     <ClInclude Include="Application\Game\Enemy\RadialBossEnemy.h" />
     <ClInclude Include="Application\Game\Enemy\LaserBossEnemy.h" />
@@ -705,6 +713,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Game\UI\TitleCoreView.h" />
     <ClInclude Include="Application\Game\Camera\TitleCamera.h" />
     <ClInclude Include="Application\Scene\DefeatSequence.h" />
+    <ClInclude Include="Application\Scene\BossVictorySequence.h" />
+    <ClInclude Include="Application\Scene\BossIntroSequence.h" />
     <ClInclude Include="Application\Game\UI\SceneCurtainView.h" />
     <ClInclude Include="Application\Game\Item\ItemManager.h" />
     <ClInclude Include="Application\Game\Item\ItemView.h" />

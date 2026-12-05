@@ -106,6 +106,12 @@ void EnemyBulletPool::Update(float deltaTime, float fieldRadius) {
     }
 }
 
+void EnemyBulletPool::Clear() {
+    for (Bullet& bullet : bullets_) {
+        bullet.isActive = false;
+    }
+}
+
 int32_t EnemyBulletPool::HitPlayer(const Vector3& playerPosition, float playerRadius) {
     int32_t damage = 0;
     float reach = playerRadius + hitRadius_;
