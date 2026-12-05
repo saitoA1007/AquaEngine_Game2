@@ -92,6 +92,8 @@ void HpHudView::RegisterDebugParameters() {
 
     debugParam_->Register("healBounceTime", healBounceTime_, 0, kHealGroup);
     debugParam_->Register("healOvershoot", healOvershoot_, 1, kHealGroup);
+    debugParam_->Register("healFlashColor", healFlashColor_, 2, kHealGroup);
+    debugParam_->Register("healFlashTime", healFlashTime_, 3, kHealGroup);
     debugParam_->Apply();
 }
 
@@ -150,10 +152,10 @@ void HpHudView::Update(float deltaTime) {
 
     for (Icon& icon : icons_) {
         if (icon.isAlive) {
-            // 弾み終わったら、弾んでいない状態へ戻す
+            // 弾みと光のどちらも終わったら、戻っていない状態へ戻す（長い方が終わるまで数え続ける）
             if (icon.healTime >= 0.0f) {
                 icon.healTime += deltaTime;
-                if (icon.healTime >= healBounceTime_) {
+                if (icon.healTime >= (std::max)(healBounceTime_, healFlashTime_)) {
                     icon.healTime = -1.0f;
                 }
             }
@@ -173,6 +175,20 @@ float HpHudView::CalcHealScale(float healTime) const {
     float t = (std::clamp)(healTime / (std::max)(healBounceTime_, 0.01f), 0.0f, 1.0f);
     float u = t - 1.0f;
     return 1.0f + (healOvershoot_ + 1.0f) * u * u * u + healOvershoot_ * u * u;
+}
+
+Vector4 HpHudView::CalcHealColor(float healTime) const {
+    if (healTime < 0.0f) {
+        return coreColor_;
+    }
+
+    // 戻った瞬間の光る色から、残っている核の色へ線形に戻す
+    float t = (std::clamp)(healTime / (std::max)(healFlashTime_, 0.01f), 0.0f, 1.0f);
+    return {
+        healFlashColor_.x + (coreColor_.x - healFlashColor_.x) * t,
+        healFlashColor_.y + (coreColor_.y - healFlashColor_.y) * t,
+        healFlashColor_.z + (coreColor_.z - healFlashColor_.z) * t,
+        healFlashColor_.w + (coreColor_.w - healFlashColor_.w) * t };
 }
 
 Vector3 HpHudView::ScreenToWorld(const Vector2& screen) const {
@@ -241,12 +257,12 @@ void HpHudView::Draw(RenderQueue* renderQueue) {
         frame.color = icon.isAlive ? frameColor_ : LerpLostColor(frameColor_, lostFrameColor_, icon.lostTime);
         frame.textureHandle = whiteTextureHandle_;
 
-        // 核（画面の縦の軸まわりに回す）。回復で戻った直後は、弾む大きさを掛ける
+        // 核（画面の縦の軸まわりに回す）。回復で戻った直後は、弾む大きさを掛け、白く光らせてから元の色へ戻す
         if (icon.isAlive) {
             float healScale = CalcHealScale(icon.healTime);
             WorldTransforms::TransformData& core = coreTransforms_.transformDatas_[coreCount++];
             core.worldMatrix = Matrix4x4::MakeScaleMatrix({ healScale, healScale, healScale }) * spin * place;
-            core.color = coreColor_;
+            core.color = CalcHealColor(icon.healTime);
             core.textureHandle = whiteTextureHandle_;
             continue;
         }

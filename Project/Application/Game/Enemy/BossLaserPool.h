@@ -33,7 +33,7 @@ struct BossLaserBeam {
 /// 中ボスのレーザーと予告の、当たりと描画とエフェクト。中ボスが毎フレーム出したレーザーだけを、そのフレームに描く。
 /// 凍った・消えた中ボスはレーザーを出さないので、予告も発射もその場で消え、付けていたエフェクトは発生を止める。
 /// EnemyManagerが所有し、EnemyContextのポインタで中ボスへ渡す。
-/// 予告は床の帯。レーザーと同じ太さの薄い帯の上に、根元から先端へ時間とともに伸びて満ちていく帯を重ねる（予告の時間で満ちたら撃つ）。帯は加算の板。発射の間も、予告と同じ幅の薄い帯を床に残す（予告の帯＝当たる範囲＝発射中の床の帯）。
+/// 予告は床の帯。レーザーと同じ太さの薄い帯の上に、根元から先端へ時間とともに伸びて満ちていく帯を重ね、さらに帯の左右の縁に全長の細い線を2本重ねる（予告の時間で満ちたら撃つ。線は満ちる前から範囲を見せる）。帯と線は加算の板。発射の間も、予告と同じ幅の薄い帯を床に残す（予告の帯＝当たる範囲＝発射中の床の帯）。
 /// 発射は円柱を重ねた立体。白く細い芯の円柱に、朱色の半透明の外側の円柱を重ね（どちらも加算）、外側の表面には根元から先端へ流れる模様を付ける。
 /// 高さは自機の弾と同じ（beamHeight）。見た目は予告の幅から細くなりながら消える（予告の幅を超えない）。当たりの幅は予告の幅（laserWidth）のまま固定で、細くならない。
 /// エフェクト: 予告の間は中ボスに炎が集まるチャージ、発射の間はビームに沿った火の粉と、根元と先端（フィールドの端）の炎（ビームの高さに出す）。
@@ -158,7 +158,7 @@ private:
     uint32_t BuildBeamInstances();
 
     /// <summary>
-    /// このフレームの床の帯を並べる。予告中は薄い帯と満ちる帯、発射中は予告と同じ幅の薄い帯を1枚並べる。
+    /// このフレームの床の帯を並べる。予告中は薄い帯と満ちる帯と左右の縁の線2本、発射中は予告と同じ幅の薄い帯を1枚並べる。
     /// </summary>
     /// <returns>並べた帯の数</returns>
     uint32_t BuildFloorInstances();
@@ -186,7 +186,9 @@ private:
 private:
     // 調整値（予告）
     Vector4 warnColor_ = { 1.0f, 0.3f, 0.08f, 0.45f };     // 満ちていく帯の色（敵と同じ朱色の系統）
-    Vector4 warnBackColor_ = { 1.0f, 0.3f, 0.08f, 0.12f }; // 満ちる前の全長の薄い帯の色
+    Vector4 warnBackColor_ = { 1.0f, 0.3f, 0.08f, 0.25f }; // 満ちる前の全長の薄い帯の色
+    Vector4 warnEdgeColor_ = { 1.0f, 0.3f, 0.08f, 0.6f };  // 予告の帯の左右の縁に引く線の色
+    float warnEdgeWidth_ = 0.08f;                          // 縁の線の幅（ワールド単位。帯の内側に収める。帯の幅の半分を超えたら半分に抑える）
 
     // 調整値（発射）
     Vector4 fireFloorColor_ = { 1.0f, 0.3f, 0.08f, 0.25f }; // 発射中に床へ残す帯の色（予告と同じ朱色の系統。アルファが濃さ）
@@ -205,9 +207,9 @@ private:
 
     // 定数
     static constexpr uint32_t kMaxBeams = 16;             // 1フレームに出せるレーザーの上限（中ボスは同時に少数）
-    static constexpr uint32_t kLayerCount = 2;            // 予告の1本を描く板の数（薄い帯と満ちる帯。発射中は1枚）
+    static constexpr uint32_t kLayerCount = 4;            // 予告の1本を描く板の数（薄い帯と満ちる帯と左右の縁の線2本。発射中は1枚）
     static constexpr float kMaxFireWidthScale = 1.0f;     // 発射の見た目の太さの倍率の上限（予告の幅を超えない）
-    static constexpr float kLayerLift = 0.01f;            // 2枚目を1枚目より浮かせる高さ（重なりのちらつき防止）
+    static constexpr float kLayerLift = 0.01f;            // 重ねる板を1段ごとに浮かせる高さ（重なりのちらつき防止）
     static constexpr int32_t kDamage = 1;                 // 自機に当たったときのダメージ（固定）
     static constexpr uint32_t kChargeSlotCount = 4;       // チャージを同時に付けられる中ボスの数
     static constexpr uint32_t kChargeCount = 6;           // 事前に作るチャージの数（止めた後に粒が残る分の余裕を足す）
@@ -238,7 +240,7 @@ private:
     float flowOffset_ = 0.0f;                            // 外側の模様をずらした量（模様1枚分を1として0〜1で回す）
 
     // 描画
-    GameEngine::WorldTransforms transforms_;             // 床の帯（予告は1本に2枚、発射中は1枚）
+    GameEngine::WorldTransforms transforms_;             // 床の帯（予告は1本に4枚、発射中は1枚）
     GameEngine::WorldTransforms coreTransforms_;         // 発射の芯の円柱（1本に1つ）
     GameEngine::WorldTransforms outerTransforms_;        // 発射の外側の円柱（1本に1つ）
     GameEngine::Material coreMaterial_;                  // 芯の材質（白・光を使わない。色はインスタンスごとに持つ）

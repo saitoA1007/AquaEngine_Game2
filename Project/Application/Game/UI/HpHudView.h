@@ -64,6 +64,13 @@ public:
     float CalcHealScale(float healTime) const;
 
     /// <summary>
+    /// 核が増えた（回復した）アイコンの、核の色を求める。
+    /// 戻った瞬間は光る色（healFlashColor）で、healFlashTimeかけて残っている核の色へ線形に戻る。光り終わったら残っている核の色。
+    /// </summary>
+    /// <param name="healTime">核が戻ってからの時間（秒）。負なら光っていない</param>
+    Vector4 CalcHealColor(float healTime) const;
+
+    /// <summary>
     /// 核の回転、色の変化、欠片の動きを進める。
     /// </summary>
     /// <param name="deltaTime">止まらない時間の経過（秒）</param>
@@ -80,7 +87,7 @@ private:
     struct Icon {
         bool isAlive = true;        // 核が残っているか
         float lostTime = 0.0f;      // 核を失ってからの時間（秒）。色の変化に使う
-        float healTime = -1.0f;     // 核が戻ってからの時間（秒）。弾む演出に使う（負は弾んでいない）
+        float healTime = -1.0f;     // 核が戻ってからの時間（秒）。弾む・光る演出に使う（負はどちらもしていない）
         HpShardPile pile;           // 砕けた欠片（失った後も積もって残る）
     };
 
@@ -126,8 +133,10 @@ private:
     float shatterTime_ = 0.6f;                              // 砕けてから失った色になるまでの時間（秒）
 
     // 調整値（回復で核が戻るとき）
-    float healBounceTime_ = 0.45f;                          // 核が弾んで戻るまでの時間（秒）（仮）
-    float healOvershoot_ = 3.0f;                            // 弾む大きさ（ease out backの強さ。3で最大およそ1.25倍）（仮）
+    float healBounceTime_ = 0.6f;                           // 核が弾んで戻るまでの時間（秒）（仮）
+    float healOvershoot_ = 4.0f;                            // 弾む大きさ（ease out backの強さ。3で最大およそ1.25倍、4で最大およそ1.38倍）（仮）
+    Vector4 healFlashColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };   // 戻った瞬間の核の色（白く光らせて、戻ったことに気付かせる）
+    float healFlashTime_ = 0.6f;                            // 光る色から残っている核の色へ戻るまでの時間（秒）
 
     // 調整値（欠片の動き）
     HpShardPile::Settings pileSettings_;

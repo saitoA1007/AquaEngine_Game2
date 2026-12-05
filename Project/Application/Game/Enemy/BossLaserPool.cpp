@@ -16,7 +16,7 @@ BossLaserPool::BossLaserPool(Model* plateModel, Model* beamModel, uint32_t white
     beamSlots_.resize(kMaxBeams);
     chargeSlots_.resize(kChargeSlotCount);
 
-    // 予告は1本に2枚の帯を使う。四角い帯にするため白いテクスチャを、ここで1度だけ入れておく
+    // 予告は1本に4枚の板（薄い帯・満ちる帯・左右の縁の線）を使う。四角い帯にするため白いテクスチャを、ここで1度だけ入れておく
     Transform identity = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
     transforms_.Initialize(kMaxBeams * kLayerCount, identity);
     for (WorldTransforms::TransformData& data : transforms_.transformDatas_) {
@@ -56,6 +56,8 @@ void BossLaserPool::RegisterDebugParameters() {
     // 予告
     debugParam_->Register("warnColor", warnColor_, 0, kWarnGroup);
     debugParam_->Register("warnBackColor", warnBackColor_, 1, kWarnGroup);
+    debugParam_->Register("warnEdgeColor", warnEdgeColor_, 2, kWarnGroup);
+    debugParam_->Register("warnEdgeWidth", warnEdgeWidth_, 3, kWarnGroup);
 
     // 発射
     debugParam_->Register("laserColor", laserColor_, 0, kLaserGroup);
@@ -304,11 +306,31 @@ uint32_t BossLaserPool::BuildFloorInstances() {
         // 全長の薄い帯の上に、根元から満ちていく帯を重ねる（太さはレーザーと同じ）
         WorldTransforms::TransformData& lower = transforms_.transformDatas_[count];
         WorldTransforms::TransformData& upper = transforms_.transformDatas_[count + 1];
+        WorldTransforms::TransformData& leftEdge = transforms_.transformDatas_[count + 2];
+        WorldTransforms::TransformData& rightEdge = transforms_.transformDatas_[count + 3];
         count += kLayerCount;
         lower.worldMatrix = MakeBandMatrix(beam, beam.length, beam.width, height_);
         lower.color = warnBackColor_;
         upper.worldMatrix = MakeBandMatrix(beam, beam.length * CalculateWarnFill(beam), beam.width, height_ + kLayerLift);
         upper.color = warnColor_;
+
+        // 満ちる前から範囲が見えるよう、帯の左右の縁に全長の細い線を重ねる。
+        // 線の外側の縁を帯の外側の縁にそろえ、帯の内側に収める（線が帯の半分より太ければ半分に抑える）
+        float edgeWidth = std::clamp(warnEdgeWidth_, 0.0f, beam.width * 0.5f);
+        float edgeOffset = (beam.width - edgeWidth) * 0.5f;
+
+        // 帯の向きに直交するXZの向き（MakeBandMatrixで板のXが向く方向）へ、中心線から左右にずらす
+        Vector3 side = { beam.direction.z, 0.0f, -beam.direction.x };
+        BossLaserBeam leftLine = beam;
+        leftLine.origin = { beam.origin.x - side.x * edgeOffset, beam.origin.y, beam.origin.z - side.z * edgeOffset };
+        BossLaserBeam rightLine = beam;
+        rightLine.origin = { beam.origin.x + side.x * edgeOffset, beam.origin.y, beam.origin.z + side.z * edgeOffset };
+
+        // 線は薄い帯と満ちる帯より上に重ねる（ちらつき防止）
+        leftEdge.worldMatrix = MakeBandMatrix(leftLine, beam.length, edgeWidth, height_ + kLayerLift * 2.0f);
+        leftEdge.color = warnEdgeColor_;
+        rightEdge.worldMatrix = MakeBandMatrix(rightLine, beam.length, edgeWidth, height_ + kLayerLift * 2.0f);
+        rightEdge.color = warnEdgeColor_;
     }
     return count;
 }
