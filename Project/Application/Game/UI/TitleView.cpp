@@ -65,7 +65,7 @@ void TitleView::CreateViews(const Font* font, uint32_t burstTextureHandle) {
     burstSprite_ = std::make_unique<Sprite>(Vector2{ 0.0f, 0.0f }, Vector2{ 1.0f, 1.0f }, Vector2{ 0.5f, 0.5f }, Vector4{ 1.0f, 1.0f, 1.0f, 0.0f });
     burstSprite_->textureHandle_ = burstTextureHandle;
 
-    titleText_ = std::make_unique<OutlinedText>(font, kProvisionalTitle, kTitleMaxLength);
+    titleText_ = std::make_unique<OutlinedText>(font, kTitleText, kTitleMaxLength);
     titleText_->SetAnchor({ 0.5f, 0.5f });
     // 案内は、前のシーンから引き継いだ最後の入力に合わせて始める
     promptDevice_ = InputDeviceTracker::GetLastDevice();
@@ -129,7 +129,10 @@ void TitleView::UpdateTitle(float appear) {
     style.shadowColor = titleShadowColor_;
     style.outlineRatio = titleOutlineRatio_;
     titleText_->SetFontSize(titleSize_);
-    titleText_->SetLetterSpacing(letterSpacing_ + spreadSpacing_ * (1.0f - appear));
+
+    // 字の間の調整値はpxで持つが、Textは文字の大きさを1とした単位(em)で受け取るため、文字の大きさで割って渡す
+    float spacingPx = letterSpacing_ + spreadSpacing_ * (1.0f - appear);
+    titleText_->SetLetterSpacing(spacingPx / (std::max)(titleSize_, 1.0f));
     titleText_->Update(titlePosition_, style, appear * textAlpha_);
 }
 

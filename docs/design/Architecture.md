@@ -26,7 +26,7 @@
 | `HpShardPile` | アイコン1つ分の欠片の2Dの物理。`HpHudView`が所有する |
 | `GameOverView` | ゲームの終わりの表示。見出し(「GAME OVER」か「CLEAR」。`GameEndType`)と、「やり直す」「タイトルへ」の選択。上下(`MenuUp`/`MenuDown`。スティックは中で倒した瞬間を判定)と決定(`Decide`)を受け、選ばれた行き先(`GameEndChoice`)を返す。`IGameObject`。止まらない時間で動く |
 | `TitleScene` | タイトルのシーン。`TitleView`を生成し、決定(`Decide`)で`Game`へ進む |
-| `TitleView` | タイトルの表示(背景の板、仮の作品名、「Aでスタート」)。`IGameObject`。入力は見ない |
+| `TitleView` | タイトルの表示(背景の板、作品名「Freeze Shatter」、「Aでスタート」)。`IGameObject`。入力は見ない |
 | `ComboPopupView` | 連鎖数の表示(「HIT 12!」)。氷塊で倒したときだけ数える。発射元の氷霧のIDごとに1つ、同時に最大8つ。`IGameObject`。ゲームの時間で動く |
 | `EnemyShotManager` | 敵の弾とビーム。敵とは独立して動く |
 | `ShatterEffectManager` | 破片の`FractureInstance`の事前確保と使い回し、飛ばす処理と描画 |

@@ -17,7 +17,7 @@
 - `TitleView`(`IGameObject`): 暗い青の全画面の板(`white2x2.png`に色を掛けた`Sprite`)、仮の作品名、「Aでスタート」。文字は`OutlinedText`(源直ゴシック EMG 2 - Medium)。位置・大きさ・色は`DebugParameter`。点滅などの演出はない。
     - 2026-12-01追記(A11): 案内は最後に触った入力で切り替わる。キーボード・マウスなら「Spaceでスタート」、パッドなら「Aでスタート」。`TitleScene`が`InputDeviceTracker`を持って毎フレーム判定し、判定用のコマンドも登録する。最後の入力はシーンをまたいで残る(起動時はキーボード・マウス)。詳細は[A11_ScreenLayout.md](A11_ScreenLayout.md)。
     - 2026-12-04追記(C7): タイトルを作り直した。ゲームと同じフィールドを背景に`TitleCamera`が回り、中央に`TitleCoreView`(自機の核と枠)、飾りの`TitleAmbientEffect`。`TitleView`は背景の板をやめ、作品名の出方・破裂の脈・案内の明滅を持つ。決定は「核の反応→0.3秒→氷の幕が閉じる→閉じ切って`isFinished_`」。フォグを切る処理はやめた。詳細は[C7_SceneDirection.md](C7_SceneDirection.md)。
-- 作品名は未定。今は仮の文字を定数(`kProvisionalTitle`)で置いている。
+- 作品名は「Freeze Shatter」(2026-12-09、ユーザーが決定)。定数`kTitleText`で置いている。
 - `SetUpScenes.h`: `TitleScene`を`"Title"`で登録し、起動シーンを`"Title"`にした。
 
 ## 3. ゲームの終わり方

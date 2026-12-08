@@ -127,7 +127,7 @@ private:
     static constexpr uint32_t kTitleMaxLength = 16;   // 作品名の最大文字数
     static constexpr uint32_t kPromptMaxLength = 12;  // スタートの案内の最大文字数
     inline static const char* kFontName = "源直ゴシック EMG 2 - Medium";  // フォントの登録名
-    inline static const char* kProvisionalTitle = "氷のシューティング";   // 仮の作品名（作品名は未定）
+    inline static const char* kTitleText = "Freeze Shatter";           // 作品名
     inline static const char* kKeyboardMousePromptText = "Spaceでスタート";  // キーボード・マウスのときの案内
     inline static const char* kPadPromptText = "Aでスタート";                // パッドのときの案内
 
