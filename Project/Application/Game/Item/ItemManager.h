@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <random>
 #include "IGameObject.h"
@@ -50,6 +51,12 @@ public:
     /// </summary>
     /// <param name="isVisible">描くか</param>
     void SetLabelVisible(bool isVisible) { view_.SetLabelVisible(isVisible); }
+
+    /// <summary>
+    /// アイテムを取るたびに呼ぶ関数を設定する（効果が上限で出ないときも呼ぶ）。
+    /// </summary>
+    /// <param name="callback">呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetPickupCallback(const std::function<void()>& callback) { pickupCallback_ = callback; }
 
 private:
     // 置いてあるアイテム1個
@@ -125,6 +132,7 @@ private:
 
     // 参照（所有しない）
     Player* player_ = nullptr;
+    std::function<void()> pickupCallback_; // 取ったことの通知先（GameSceneが設定する）
 
     // 描画
     ItemView view_;

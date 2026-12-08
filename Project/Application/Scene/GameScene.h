@@ -5,6 +5,7 @@
 // エンジン機能をインクルード
 #include "Application/Game/Camera/GameCamera.h"
 #include "DebugParameter.h"
+#include "Application/Game/Audio/GameAudio.h"
 
 #include "Application/Scene/Transition/Fade.h"
 #include "Application/Game/Player/PlayerStats.h"
@@ -82,6 +83,9 @@ private: // シーン機能
 
 	// 最後に触った入力の判定（操作方法のパネルの切り替えに使う。最後の入力はシーンをまたいで残る）
 	std::unique_ptr<InputDeviceTracker> inputDeviceTracker_;
+
+	// ゲームの音（S1）。部品は音を知らず、通知を受けたシーンが鳴らす
+	std::unique_ptr<GameAudio> audio_;
 
 private: // アセット
 
@@ -382,7 +386,18 @@ private:
 	void ClosePause();
 
 	/// <summary>
-	/// プレイヤーの情報を敵へ渡して更新し、結果（被弾と押し戻し）をプレイヤーへ反映する。
+	/// 部品の通知（撃った、アイテムを取った、カーソルが動いた）で効果音を鳴らすように設定する。ゲームオブジェクトの生成後に呼ぶ。
+	/// </summary>
+	void SetUpSoundCallbacks();
+
+	/// <summary>
+	/// 敵が割れた音を鳴らす。中ボスは専用の音、凍った大ボスのとどめは無音（割れずに残るため）。
+	/// </summary>
+	/// <param name="info">撃破の通知</param>
+	void PlayDefeatSound(const EnemyDefeatInfo& info);
+
+	/// <summary>
+	/// プレイヤーの情報を敵へ渡して更新し、結果（被弾と押し戻し）をプレイヤーへ反映し、予告とレーザーの音を鳴らす。
 	/// 構造体はこの関数のローカル変数で、プレイヤーの更新後に呼ぶ。
 	/// </summary>
 	void StepEnemies();

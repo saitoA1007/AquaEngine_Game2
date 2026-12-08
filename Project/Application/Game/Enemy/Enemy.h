@@ -14,6 +14,14 @@ enum class EnemyState {
 };
 
 /// <summary>
+/// このフレームに起きた、中ボス・大ボスの攻撃の知らせ。攻撃が立て、EnemyOutputでGameSceneへ返す。
+/// </summary>
+struct BossAttackSignal {
+    bool isWarningStarted = false; // 予告の帯が出た（レーザー、回転レーザー、突進）
+    bool isLaserStarted = false;   // レーザーを撃ち始めた（レーザー、回転レーザー）
+};
+
+/// <summary>
 /// 個体の更新に必要な、フレームごとの値。EnemyManagerが作る。
 /// </summary>
 struct EnemyContext {
@@ -23,6 +31,7 @@ struct EnemyContext {
     EnemyBulletPool* bulletPool = nullptr;           // 弾を撃つ先（EnemyManagerが所有する）
     BossBulletPool* bossBulletPool = nullptr;        // 中ボスの弾を撃つ先（EnemyManagerが所有する）
     BossLaserPool* bossLaserPool = nullptr;          // 中ボスのレーザーと予告を出す先（EnemyManagerが所有する）
+    BossAttackSignal* attackSignal = nullptr;        // 攻撃の予告と撃ち始めを知らせる先（EnemyManagerがフレームの間だけ渡す）
 };
 
 /// <summary>

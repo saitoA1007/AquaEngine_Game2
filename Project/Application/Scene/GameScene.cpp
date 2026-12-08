@@ -27,6 +27,9 @@ GameScene::GameScene() {
 
 	// 調整値を登録する
 	RegisterDebugParameters();
+
+	// 音（調整値は音のクラスが自分で登録する）
+	audio_ = std::make_unique<GameAudio>();
 }
 
 void GameScene::Initialize() {
@@ -58,6 +61,10 @@ void GameScene::Initialize() {
 
 	// ゲームオブジェクトを生成する
 	CreateGameObjects(icicleShotModel_);
+	SetUpSoundCallbacks();
+
+	// 幕が開き始めるのと同時に、ゲームの曲を頭から流す（前のシーンの曲は止まる）
+	audio_->StartBgm(BgmTrack::kGame);
 
 	// 前回のリセット時にゲームオーバーやヒットストップで止まっていても、タイムスケールを1へ戻す
 	hitStopTimer_ = 0.0f;
@@ -199,6 +206,9 @@ void GameScene::Update() {
 
 	// 表示用の値を最後にまとめて渡す（オブジェクトの更新はシーンの更新より先に走るため、描画の直前に最新になる）
 	UpdateHud();
+
+	// このフレームで決まった曲の大きさを反映する
+	audio_->Update();
 
 #ifdef USE_IMGUI
 	// フェーズ表の編集画面に出す、今いる敵の数を渡す
@@ -454,6 +464,7 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 	// 撃破の通知で、連鎖数を数え、アイテムを落とし、中ボスならフェーズを進めて、回復とフェーズの表示を出す。
 	// 大ボスなら、フェーズの進行でクリアの状態になった後に撃破の演出を始める（C9）
 	enemyManager_->SetDefeatCallback([this](const EnemyDefeatInfo& info) {
+		PlayDefeatSound(info);
 		comboPopupView_->AddHit(info.chainId, info.position);
 		itemManager_->TryDrop(info.position);
 		if (info.isBoss) {
@@ -499,6 +510,25 @@ void GameScene::CreateGameObjects(Model* icicleShotModel) {
 
 	// 氷の幕（一番手前の絵にするため最後に作る）。前のシーンから閉じたまま来たときは閉じた幕から始まる
 	curtain_ = gameObjectManager_->AddObject<SceneCurtainView>(curtainTextures_);
+}
+
+void GameScene::SetUpSoundCallbacks() {
+	player_->SetFireCallback([this]() { audio_->PlaySe(SoundEffect::kShot); });
+	itemManager_->SetPickupCallback([this]() { audio_->PlaySe(SoundEffect::kItemGet); });
+	pauseView_->SetMoveCallback([this]() { audio_->PlaySe(SoundEffect::kUiMove); });
+	gameOverView_->SetMoveCallback([this]() { audio_->PlaySe(SoundEffect::kUiMove); });
+}
+
+void GameScene::PlayDefeatSound(const EnemyDefeatInfo& info) {
+	// 凍った大ボスはとどめでは割れずに残るので鳴らさない（砕ける瞬間はPlayBossShatterで鳴らす）
+	if (info.isFinalBoss) {
+		return;
+	}
+	if (info.isBoss) {
+		audio_->PlaySe(SoundEffect::kBossBreak);
+		return;
+	}
+	audio_->PlayShatter();
 }
 
 void GameScene::ApplySpawnRule() {
@@ -600,6 +630,9 @@ void GameScene::EndGame(GameEndType endType) {
 	// 大ボスの撃破の演出の途中で自機がやられたら、ゲームオーバーを優先して演出を打ち切る（C9）
 	AbortBossVictory();
 
+	// 曲を少しずつ小さくする（終わりの表示の間も流し続ける。撃破の演出で小さくし始めていれば、そのまま）
+	audio_->LowerBgmForEnding();
+
 	// クリアはすぐに表示を開き、フィールドに氷の粒を舞わせる（大ボスの撃破の演出は、ここへ来る前に終わっている。C9）。
 	// ゲームオーバーは演出（スロー → 凍り付き）の後に開く
 	if (endType == GameEndType::kClear) {
@@ -652,6 +685,7 @@ void GameScene::UpdateGameEnd() {
 	if (choice == GameEndChoice::kNone) {
 		return;
 	}
+	audio_->PlaySe(SoundEffect::kUiDecide);
 	StartLeaving(choice);
 }
 
@@ -747,6 +781,9 @@ void GameScene::StartBossVictory() {
 
 	bossVictorySequence_->Start();
 
+	// とどめの瞬間から、曲を少しずつ小さくする
+	audio_->LowerBgmForEnding();
+
 	// 動けず撃てない。中ボスの目印を隠し、カメラを大ボスへ寄せ始める
 	player_->SetInputEnabled(false);
 	bossMarkerView_->SetVisible(false);
@@ -803,7 +840,8 @@ void GameScene::PlayBossCrack(int32_t crackCount) {
 	bossCrackView_->Show(center, finaleBossShellRadius_, crackCount, bossVictorySequence_->GetMaxCrackCount());
 	enemyManager_->FlashHeldFinalBoss(bossVictorySequence_->GetCrackFlashTime() * bossVictorySequence_->GetSlowScale());
 
-	// 閃光、小さな破片、小さな揺れ
+	// 閃光、小さな破片、小さな揺れ、割れる音（ひびは必ず鳴らすので、雑魚の間引きは通さない）
+	audio_->PlaySe(SoundEffect::kShatter);
 	splitFlashEffect_->Play(center);
 	shatterEffect_->Spawn(finaleBossPosition_, bossVictorySequence_->GetCrackShardRadius() * strength);
 	gameCamera_->StartShake(bossVictorySequence_->GetCrackShakeAmplitude() * strength, bossVictorySequence_->GetCrackShakeTime());
@@ -813,6 +851,8 @@ void GameScene::PlayBossShatter() {
 	// 割れ目の板を消し、大ボスを大きな破片にして砕く
 	bossCrackView_->Hide();
 	enemyManager_->ShatterHeldFinalBoss(bossVictorySequence_->GetShatterRadiusScale());
+	// 一緒に割れる雑魚の分は鳴らさず、大ボスの砕ける音だけにする
+	audio_->PlaySe(SoundEffect::kBossBreak);
 
 	// 同じ瞬間に、残った雑魚を割り（通知なし）、弾を消し、雑魚の出現を止める
 	enemyManager_->ShatterAllEnemies();
@@ -852,6 +892,9 @@ void GameScene::StartLeaving(GameEndChoice choice) {
 	float fadeTime = curtain_->GetRemainingCloseTime();
 	gameOverView_->FadeOutTexts(fadeTime);
 	pauseView_->FadeOutTexts(fadeTime);
+
+	// 曲も幕が閉じる間に消す
+	audio_->FadeOutBgm(fadeTime);
 }
 
 void GameScene::UpdateLeaving() {
@@ -899,10 +942,12 @@ void GameScene::UpdatePause() {
 
 	// 「やり直す」「タイトルへ」は、終わりの表示と同じ流れで幕を閉じて出ていく（時間は止めたまま）
 	if (choice == PauseChoice::kRetry) {
+		audio_->PlaySe(SoundEffect::kUiDecide);
 		StartLeaving(GameEndChoice::kRetry);
 		return;
 	}
 	if (choice == PauseChoice::kTitle) {
+		audio_->PlaySe(SoundEffect::kUiDecide);
 		StartLeaving(GameEndChoice::kTitle);
 	}
 }
@@ -910,6 +955,10 @@ void GameScene::UpdatePause() {
 void GameScene::OpenPause() {
 	isPaused_ = true;
 	pauseView_->Open();
+
+	// 開く音を鳴らし、曲を小さくする（鳴っている効果音は止めない）
+	audio_->PlaySe(SoundEffect::kUiDecide);
+	audio_->LowerBgmForPause();
 
 	// 狙いも撃つのも止め、振動を止める（振動はゲームの時間で進むため、止めないと鳴り続ける）
 	player_->SetInputEnabled(false);
@@ -927,6 +976,10 @@ void GameScene::ClosePause() {
 	isPaused_ = false;
 	pauseView_->Close();
 	player_->SetInputEnabled(true);
+
+	// ESC・STARTと「つづける」のどちらで閉じても、音はここの1回だけ
+	audio_->PlaySe(SoundEffect::kUiDecide);
+	audio_->RestoreBgm();
 
 	// 隠した部品を戻す。止まっていた時間なので、HIT表示やフェーズの表示は続きから出る
 	comboPopupView_->SetVisible(true);
@@ -995,10 +1048,19 @@ void GameScene::StepEnemies() {
 		PlayDamageReaction();
 	}
 	player_->ApplyPushback(output.pushback);
+
+	// 予告の帯が出た瞬間と、レーザーを撃ち始めた瞬間の音
+	if (output.attackSignal.isWarningStarted) {
+		audio_->PlaySe(SoundEffect::kWarning);
+	}
+	if (output.attackSignal.isLaserStarted) {
+		audio_->PlaySe(SoundEffect::kBossLaser);
+	}
 }
 
 void GameScene::PlayDamageReaction() {
-	// HPの核が砕ける表示と振動（自機の閃光はPlayer::TakeDamageが出す）
+	// HPの核が砕ける表示と振動と音（自機の閃光はPlayer::TakeDamageが出す）
+	audio_->PlaySe(SoundEffect::kPlayerHit);
 	gameHud_->PlayDamage();
 	padVibration_->PlayDamage();
 

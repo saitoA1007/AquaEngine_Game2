@@ -18,6 +18,7 @@ struct EnemyInput {
 struct EnemyOutput {
     int32_t damage = 0;                      // プレイヤーが受けるダメージ（0なら被弾なし）
     Vector3 pushback = { 0.0f, 0.0f, 0.0f }; // プレイヤーを押し戻す量（凍った敵との重なり分）
+    BossAttackSignal attackSignal;           // このフレームの中ボス・大ボスの攻撃の知らせ（予告と撃ち始めの音に使う）
 };
 
 /// <summary>

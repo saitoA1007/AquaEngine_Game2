@@ -190,6 +190,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="Application\Scene\GameScene.cpp" />
     <ClCompile Include="Application\Scene\TestScene.cpp" />
     <ClCompile Include="Application\Scene\TitleScene.cpp" />
+    <ClCompile Include="Application\Game\Audio\GameAudio.cpp" />
     <ClCompile Include="Application\Game\Camera\GameCamera.cpp" />
     <ClCompile Include="Application\Game\Camera\ScreenUtility.cpp" />
     <ClCompile Include="Application\Game\Field\Field.cpp" />
@@ -661,6 +662,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="Application\Scene\Register\SetUpScenes.h" />
     <ClInclude Include="Application\Scene\TestScene.h" />
     <ClInclude Include="Application\Scene\TitleScene.h" />
+    <ClInclude Include="Application\Game\Audio\GameAudio.h" />
     <ClInclude Include="Application\Game\Camera\GameCamera.h" />
     <ClInclude Include="Application\Game\Camera\ScreenUtility.h" />
     <ClInclude Include="Application\Game\Field\Field.h" />

@@ -37,6 +37,24 @@ namespace {
         direction = { dx / distance, 0.0f, dz / distance };
         return true;
     }
+
+    /// <summary>
+    /// 予告の帯が出たことを知らせる。
+    /// </summary>
+    void NotifyWarningStarted(const EnemyContext& context) {
+        if (context.attackSignal != nullptr) {
+            context.attackSignal->isWarningStarted = true;
+        }
+    }
+
+    /// <summary>
+    /// レーザーを撃ち始めたことを知らせる。
+    /// </summary>
+    void NotifyLaserStarted(const EnemyContext& context) {
+        if (context.attackSignal != nullptr) {
+            context.attackSignal->isLaserStarted = true;
+        }
+    }
 }
 
 //==============================================================================
@@ -146,6 +164,7 @@ bool LaserBossAttack::Update(const EnemyContext& context, const EnemyDefinition&
         if (stepTimer_ >= attackInterval_ && StartCharge(context, position)) {
             moveDirection = { 0.0f, 0.0f, 0.0f };
             SubmitBeams(context, position, false);
+            NotifyWarningStarted(context);
         }
         return false;
     }
@@ -159,6 +178,7 @@ bool LaserBossAttack::Update(const EnemyContext& context, const EnemyDefinition&
             step_ = Step::kFire;
             stepTimer_ = 0.0f;
             hasHit_ = false;
+            NotifyLaserStarted(context);
         }
         SubmitBeams(context, position, step_ == Step::kFire);
         return false;
@@ -385,6 +405,7 @@ bool SweepLaserBossAttack::Update(const EnemyContext& context, const Vector3& po
     if (step_ == Step::kStart) {
         if (StartCharge(context, position)) {
             SubmitBeams(context, position, false);
+            NotifyWarningStarted(context);
         }
         return false;
     }
@@ -397,6 +418,7 @@ bool SweepLaserBossAttack::Update(const EnemyContext& context, const Vector3& po
             step_ = Step::kFire;
             stepTimer_ = 0.0f;
             hasHit_ = false;
+            NotifyLaserStarted(context);
         }
         SubmitBeams(context, position, step_ == Step::kFire);
         return false;
@@ -487,6 +509,7 @@ bool ChargeBossAttack::Update(const EnemyContext& context, const EnemyDefinition
     if (step_ == Step::kStart) {
         if (StartWarn(context, position)) {
             SubmitWarnBand(context, definition, position);
+            NotifyWarningStarted(context);
         }
         return false;
     }

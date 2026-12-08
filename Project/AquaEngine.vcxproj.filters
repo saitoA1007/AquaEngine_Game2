@@ -6,6 +6,9 @@
     <Filter Include="Application\Game">
       <UniqueIdentifier>{3f1a6c52-7d0e-4b8a-9a31-5c2e8d4f1b07}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Application\Game\Audio">
+      <UniqueIdentifier>{c4e8b2a7-6d19-4f53-9b0e-2a7f5d18c963}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Application\Game\Camera">
       <UniqueIdentifier>{a7d35e81-2c4b-4f19-8e60-1b9c0d7f3a52}</UniqueIdentifier>
     </Filter>
@@ -242,6 +245,9 @@
     </ClCompile>
     <ClCompile Include="Application\Scene\GameScene.cpp">
       <Filter>Application\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Application\Game\Audio\GameAudio.cpp">
+      <Filter>Application\Game\Audio</Filter>
     </ClCompile>
     <ClCompile Include="Application\Game\Camera\GameCamera.cpp">
       <Filter>Application\Game\Camera</Filter>
@@ -958,6 +964,9 @@
     </ClInclude>
     <ClInclude Include="Application\Scene\GameScene.h">
       <Filter>Application\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Application\Game\Audio\GameAudio.h">
+      <Filter>Application\Game\Audio</Filter>
     </ClInclude>
     <ClInclude Include="Application\Game\Camera\GameCamera.h">
       <Filter>Application\Game\Camera</Filter>

@@ -18,6 +18,9 @@ TitleScene::TitleScene() {
 
 	// 調整値を登録する
 	RegisterDebugParameters();
+
+	// 音（調整値は音のクラスが自分で登録する）
+	audio_ = std::make_unique<GameAudio>();
 }
 
 void TitleScene::Initialize() {
@@ -35,6 +38,9 @@ void TitleScene::Initialize() {
 
 	// ゲームオブジェクトを生成する
 	CreateGameObjects();
+
+	// タイトルの曲を頭から流す（起動時と、ゲームから戻って幕が開き始めるとき）
+	audio_->StartBgm(BgmTrack::kTitle);
 }
 
 void TitleScene::Update() {
@@ -51,6 +57,9 @@ void TitleScene::Update() {
 
 	// 幕は文字を隠せないため、幕に合わせて文字を薄める
 	titleView_->SetTextAlpha(curtain_->GetTextAlpha());
+
+	// 曲の大きさを進める
+	audio_->Update();
 
 	// 決定の前は決定の入力を見て、決定の後は幕を閉じてシーンを終える
 	if (isDecided_) {
@@ -71,6 +80,7 @@ void TitleScene::UpdateDecide() {
 	decideTimer_ = 0.0f;
 	coreView_->PlayDecide();
 	titleView_->PlayDecide();
+	audio_->PlaySe(SoundEffect::kUiDecide);
 }
 
 void TitleScene::UpdateLeaving() {
@@ -87,6 +97,8 @@ void TitleScene::UpdateLeaving() {
 	if (decideTimer_ >= decideDelay_) {
 		isClosing_ = true;
 		curtain_->Close();
+		// 曲は幕が閉じる間に消す
+		audio_->FadeOutBgm(curtain_->GetRemainingCloseTime());
 	}
 }
 

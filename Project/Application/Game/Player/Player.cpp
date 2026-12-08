@@ -279,6 +279,11 @@ void Player::FireShots() {
         float angle = centerAngle + (static_cast<float>(i) - static_cast<float>(count - 1) * 0.5f) * spread;
         shotCallback_(position_, { std::cos(angle), std::sin(angle) });
     }
+
+    // 弾の数によらず、1回撃ったことを知らせる
+    if (fireCallback_) {
+        fireCallback_();
+    }
 }
 
 bool Player::TakeDamage(int32_t damage) {

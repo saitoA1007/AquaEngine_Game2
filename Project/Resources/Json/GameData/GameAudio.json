@@ -1,0 +1,33 @@
+{
+    "GameAudio": {
+        "BgmFade": {
+            "endingFadeTime": 1.5,
+            "endingRatio": 0.3499999940395355,
+            "pauseFadeTime": 0.15000000596046448,
+            "pauseRatio": 0.3499999940395355
+        },
+        "BgmVolume": {
+            "BgmGame.wav": 0.550000011920929,
+            "BgmTitle.wav": 0.550000011920929
+        },
+        "GroupVolume": {
+            "bgm": 0.5,
+            "se": 0.800000011920929
+        },
+        "SceneName": "Title",
+        "SeVolume": {
+            "BossBreak.wav": 1.0,
+            "BossLaser.wav": 0.800000011920929,
+            "ItemGet.wav": 0.800000011920929,
+            "PlayerHit.wav": 1.0,
+            "Shatter.wav": 0.550000011920929,
+            "Shot.wav": 0.4000000059604645,
+            "UiDecide.wav": 0.800000011920929,
+            "UiMove.wav": 0.6000000238418579,
+            "Warning.wav": 0.800000011920929
+        },
+        "Shatter": {
+            "interval": 0.05999999865889549
+        }
+    }
+}

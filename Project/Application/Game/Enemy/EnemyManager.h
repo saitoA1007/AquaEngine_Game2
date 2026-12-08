@@ -359,7 +359,8 @@ private:
     /// <summary>
     /// 各個体の凍結の時間と行動を更新する。
     /// </summary>
-    void UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime);
+    /// <param name="attackSignal">このフレームの攻撃の予告と撃ち始めが書き込まれる</param>
+    void UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime, BossAttackSignal& attackSignal);
 
     /// <summary>
     /// 動いている敵と凍った敵の重なりを解消し、壁を回り込ませる。

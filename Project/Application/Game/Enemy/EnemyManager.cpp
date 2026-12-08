@@ -326,7 +326,8 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
 
     // 中ボスのレーザーは毎フレーム出し直すので、行動の前に前のフレームの分を消す
     bossLaserPool_->BeginFrame(input.playerPosition, input.playerRadius);
-    UpdateEnemyBehaviors(input, deltaTime);
+    EnemyOutput output;
+    UpdateEnemyBehaviors(input, deltaTime, output.attackSignal);
     // 中ボスがこのフレームに出したレーザーへエフェクトを付け直す（出さなくなったレーザーのエフェクトは止める）
     bossLaserPool_->UpdateEffects(deltaTime);
     // 凍結はこのフレームの行動の後の状態で見る（凍っている間は動きを進めない）
@@ -339,7 +340,6 @@ EnemyOutput EnemyManager::UpdateEnemies(const EnemyInput& input) {
     }
     ClampEnemiesToField(input.fieldRadius);
 
-    EnemyOutput output;
     ResolvePlayerContact(input, output);
 
     // 弾は敵の行動（発射）の後に進め、自機との当たりを接触のダメージと合わせる
@@ -489,7 +489,7 @@ void EnemyManager::CollectActiveEnemies() {
     }
 }
 
-void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime) {
+void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime, BossAttackSignal& attackSignal) {
     EnemyContext context;
     context.deltaTime = deltaTime;
     context.playerPosition = input.playerPosition;
@@ -497,6 +497,7 @@ void EnemyManager::UpdateEnemyBehaviors(const EnemyInput& input, float deltaTime
     context.bulletPool = bulletPool_.get();
     context.bossBulletPool = bossBulletPool_.get();
     context.bossLaserPool = bossLaserPool_.get();
+    context.attackSignal = &attackSignal;
 
     for (Enemy* enemy : active_) {
         enemy->Update(context);

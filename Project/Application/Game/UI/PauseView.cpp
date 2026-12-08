@@ -163,6 +163,11 @@ void PauseView::UpdateSelection() {
         selectedIndex_ = (selectedIndex_ + 1) % kOptionCount;
     }
 
+    // 項目は端で回り込むので、上下の入力があれば必ず変わる
+    if ((isUp || isDown) && moveCallback_) {
+        moveCallback_();
+    }
+
     // 決定で、選んでいる項目を確定する
     if (inputCommand_->IsCommandActive(kDecideCommand)) {
         choice_ = kOptionChoices[selectedIndex_];

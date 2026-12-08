@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include "IGameObject.h"
 #include "InputCommand.h"
@@ -91,6 +92,12 @@ public:
     /// 選ばれた行き先を返す。待ち時間が過ぎて選択肢が出てからの決定だけが対象。決まるまではkNone。
     /// </summary>
     GameEndChoice GetChoice() const { return choice_; }
+
+    /// <summary>
+    /// 選んでいる項目が実際に変わるたびに呼ぶ関数を設定する（カーソルの音に使う）。端で動かないときは呼ばない。
+    /// </summary>
+    /// <param name="callback">呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetMoveCallback(const std::function<void()>& callback) { moveCallback_ = callback; }
 
 private:
     // 選択肢の並び（上から）。kBossRetryは「ボス戦から」を出すときだけ使う
@@ -307,6 +314,7 @@ private:
 
     // 参照（所有しない）
     GameEngine::InputCommand* inputCommand_ = nullptr;
+    std::function<void()> moveCallback_; // 項目が変わったことの通知先（GameSceneが設定する）
 
     // 描画
     std::unique_ptr<GameEngine::Sprite> freezeSprite_;  // 凍り付きで画面に重ねる淡い水色の板

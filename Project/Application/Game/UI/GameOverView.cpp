@@ -206,10 +206,14 @@ void GameOverView::UpdateSelection() {
     bool isDown = isStickDown || inputCommand_->IsCommandActive(kMenuDownCommand);
 
     // 端で止める。1回の入力で1段だけ動かす
+    Option previousOption = selectedOption_;
     if (isUp && selectedOption_ != GetTopOption()) {
         selectedOption_ = static_cast<Option>(static_cast<int32_t>(selectedOption_) - 1);
     } else if (isDown && selectedOption_ != Option::kTitle) {
         selectedOption_ = static_cast<Option>(static_cast<int32_t>(selectedOption_) + 1);
+    }
+    if (selectedOption_ != previousOption && moveCallback_) {
+        moveCallback_();
     }
 
     // 決定で、選んでいる項目を行き先として確定する

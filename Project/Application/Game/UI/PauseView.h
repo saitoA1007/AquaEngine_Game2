@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <functional>
 #include <memory>
 #include "IGameObject.h"
 #include "InputCommand.h"
@@ -75,6 +76,12 @@ public:
     /// 選ばれた項目を返す。開いてから決定されるまではkNone。
     /// </summary>
     PauseChoice GetChoice() const { return choice_; }
+
+    /// <summary>
+    /// 選んでいる項目が変わるたびに呼ぶ関数を設定する（カーソルの音に使う）。
+    /// </summary>
+    /// <param name="callback">呼び出し先がこのオブジェクトより長く生存する必要がある。</param>
+    void SetMoveCallback(const std::function<void()>& callback) { moveCallback_ = callback; }
 
 private:
     /// <summary>
@@ -203,6 +210,7 @@ private:
 
     // 参照（所有しない）
     GameEngine::InputCommand* inputCommand_ = nullptr;
+    std::function<void()> moveCallback_; // 項目が変わったことの通知先（GameSceneが設定する）
 
     // 描画
     std::unique_ptr<GameEngine::Sprite> dimSprite_;     // 画面を暗くする板

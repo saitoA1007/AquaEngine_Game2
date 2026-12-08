@@ -127,6 +127,9 @@ void ItemManager::UpdateItem(Item& item, float deltaTime) {
     }
     ApplyToPlayer(item.type);
     item.isActive = false;
+    if (pickupCallback_) {
+        pickupCallback_();
+    }
 }
 
 void ItemManager::AttractToPlayer(Item& item, float deltaTime) {

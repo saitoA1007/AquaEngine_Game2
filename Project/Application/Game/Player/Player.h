@@ -112,6 +112,12 @@ public:
     void SetShotCallback(const std::function<void(const Vector3&, const Vector2&)>& callback) { shotCallback_ = callback; }
 
     /// <summary>
+    /// 1回撃つごとに1回呼ぶ関数を設定する（扇の弾の数によらない。撃つ音に使う）。
+    /// </summary>
+    /// <param name="callback">呼び出し先がプレイヤーより長く生存する必要がある。</param>
+    void SetFireCallback(const std::function<void()>& callback) { fireCallback_ = callback; }
+
+    /// <summary>
     /// 現在のHPを取得する。
     /// </summary>
     int32_t GetHp() const { return hp_; }
@@ -275,6 +281,7 @@ private:
     const PlayerStats* stats_ = nullptr;
     const GameEngine::Camera* camera_ = nullptr;
     std::function<void(const Vector3&, const Vector2&)> shotCallback_; // 発射の通知先（GameSceneが設定する）
+    std::function<void()> fireCallback_; // 1回撃ったことの通知先（GameSceneが設定する）
 
     // 描画
     PlayerView playerView_;   // 自機の見た目（浮いた核と回る枠）。差し替え可能

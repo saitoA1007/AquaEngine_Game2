@@ -6,6 +6,7 @@
 #include "DebugParameter.h"
 
 #include "Application/Scene/Transition/Fade.h"
+#include "Application/Game/Audio/GameAudio.h"
 #include "Application/Game/Camera/TitleCamera.h"
 #include "Application/Game/Field/Field.h"
 #include "Application/Game/Field/FieldScenery.h"
@@ -65,6 +66,9 @@ private: // シーン機能
 
 	// 最後に触った入力の判定（スタートの案内の切り替えに使う。最後の入力はシーンをまたいで残る）
 	std::unique_ptr<InputDeviceTracker> inputDeviceTracker_;
+
+	// タイトルの音（曲と決定の音。S1）
+	std::unique_ptr<GameAudio> audio_;
 
 private: // アセット
 
